@@ -44,13 +44,13 @@ function getSheetCopies() {
 }
 
 // 이 수량 / 시안 방식으로 주문할 수 있는지
-// - 한 종류 용지 2장 이상 + 같은 시안: 최대 STICKER_MAX_SAME_QTY장
+// - 한 종류 용지 2장 이상 + 같은 시안: 수량 제한 없음
 // - 그 외(장마다 다른 시안 / 용지 섞임): 최대 STICKER_MAX_SHEETS장
 function isOrderQtyAllowed(qty, mode) {
   const counts = Object.values(qty).map((n) => Number(n) || 0);
   const total = counts.reduce((a, b) => a + b, 0);
   const same = total > 1 && counts.filter((n) => n > 0).length === 1 && mode === "same";
-  return total <= (same ? STICKER_MAX_SAME_QTY : STICKER_MAX_SHEETS);
+  return same || total <= STICKER_MAX_SHEETS;
 }
 
 function sheetHasStickers(sheet) {

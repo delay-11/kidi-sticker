@@ -76,7 +76,8 @@ function renderPaperOptions(containerEl) {
           </span>
           <div class="stkQty">
             <button aria-label="${paper.key} 한 장 빼기" class="stkQtyBtn" data-qty-step="-1" type="button">−</button>
-            <b aria-live="polite" class="stkQtyNum">0</b>
+            <input aria-label="${paper.key} 수량" autocomplete="off" class="stkQtyNum" data-qty-input
+              enterkeyhint="done" inputmode="numeric" maxlength="5" pattern="[0-9]*" type="text" value="0" />
             <button aria-label="${paper.key} 한 장 더하기" class="stkQtyBtn" data-qty-step="1" type="button">+</button>
           </div>
         </div>
@@ -91,7 +92,9 @@ function syncPaperOptions() {
   paperOptionsEl?.querySelectorAll("[data-paper]").forEach((el) => {
     const n = stickerState.order.qty[el.dataset.paper] || 0;
     el.classList.toggle("is-on", n > 0);
-    el.querySelector(".stkQtyNum").textContent = n;
+    const input = el.querySelector(".stkQtyNum");
+    input.value = n;
+    input.disabled = stickerState.locked;
     el.querySelector('[data-qty-step="-1"]').disabled = stickerState.locked || n <= 0;
     el.querySelector('[data-qty-step="1"]').disabled = stickerState.locked;
   });
@@ -155,6 +158,32 @@ function stepPaperQty(key, step) {
       "warn",
       3200,
     );
+    return;
+  }
+  changeOrderOptions(qty, stickerState.order.mode);
+}
+
+// 수량 칸에 직접 입력한 값 적용 (안 되는 수량이면 안내 후 원래 값으로)
+function setPaperQty(key, value) {
+  const n = Math.max(0, Math.floor(Number(value) || 0));
+  if (n === (stickerState.order.qty[key] || 0)) {
+    syncPaperOptions();
+    return;
+  }
+  const qty = { ...stickerState.order.qty, [key]: n };
+  if (!isOrderQtyAllowed(qty, stickerState.order.mode)) {
+    // 한 종류 용지면 같은 시안으로 바꿔서 적용
+    if (isOrderQtyAllowed(qty, "same") && Object.values(qty).filter((v) => v > 0).length === 1) {
+      showToast(`${STICKER_MAX_SHEETS}장을 넘어서 '모든 장 같은 시안'으로 바꿨어요.`, "info", 2800);
+      changeOrderOptions(qty, "same");
+      return;
+    }
+    showToast(
+      `장마다 다른 시안(또는 용지 섞임)은 최대 ${STICKER_MAX_SHEETS}장까지예요. 한 종류 용지에 '모든 장 같은 시안'이면 수량 제한 없이 주문할 수 있어요.`,
+      "warn",
+      3200,
+    );
+    syncPaperOptions();
     return;
   }
   changeOrderOptions(qty, stickerState.order.mode);
@@ -631,6 +660,23 @@ function bindOrderEvents() {
     const btn = e.target.closest("[data-qty-step]");
     if (!btn || stickerState.locked) return;
     stepPaperQty(btn.closest("[data-paper]").dataset.paper, Number(btn.dataset.qtyStep));
+  });
+
+  // 수량 직접 입력 - 숫자만 받고, 칸을 벗어나거나 Enter를 누르면 적용
+  paperOptionsEl?.addEventListener("input", (e) => {
+    if (!e.target.matches("[data-qty-input]")) return;
+    const digits = e.target.value.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+    if (digits !== e.target.value) e.target.value = digits;
+  });
+  paperOptionsEl?.addEventListener("change", (e) => {
+    if (!e.target.matches("[data-qty-input]") || stickerState.locked) return;
+    setPaperQty(e.target.closest("[data-paper]").dataset.paper, e.target.value);
+  });
+  paperOptionsEl?.addEventListener("focusin", (e) => {
+    if (e.target.matches("[data-qty-input]")) e.target.select();
+  });
+  paperOptionsEl?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.matches("[data-qty-input]")) e.target.blur();
   });
 
   designModeBoxEl?.addEventListener("change", (e) => {

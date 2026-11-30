@@ -297,6 +297,29 @@ function isStickerEmailSystemIssue(err) {
 }
 
 /* =========================================================
+ * 메일 1통 발송 - SMTP 일시 오류(421 동시 연결 초과 등)는 잠시 기다렸다 다시 시도
+========================================================= */
+const STICKER_MAIL_GAP_MS = 2500;
+const STICKER_MAIL_RETRY_WAITS_MS = [5000, 10000, 20000];
+
+function isStickerEmailRetryable(err) {
+  const joined = `${err?.message || ""} ${err?.text || ""} ${err?.status || ""}`.toLowerCase();
+  return /\b421\b|4\.3\.2|too many|concurrent|try again later|temporar|rate limit|\b429\b/.test(joined);
+}
+
+async function sendEmailWithRetry(templateId, params) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await emailjs.send(EMAILJS_SERVICE_ID, templateId, params, EMAILJS_PUBLIC_KEY);
+    } catch (err) {
+      if (attempt >= STICKER_MAIL_RETRY_WAITS_MS.length || !isStickerEmailRetryable(err)) throw err;
+      console.warn(`[메일 발송 재시도 ${attempt + 1}]`, err);
+      await wait(STICKER_MAIL_RETRY_WAITS_MS[attempt]);
+    }
+  }
+}
+
+/* =========================================================
  * 시안 접수 메일 발송 (회사 + 고객)
 ========================================================= */
 // onProgress({ percent, text, count }) - 확정 모달 진행 링 갱신용
@@ -338,30 +361,35 @@ async function sendStickerOrderEmails(onProgress = null) {
     }
 
     report("메일 보내는 중", where);
-    const sendTo = (templateId, audience) =>
-      emailjs.send(EMAILJS_SERVICE_ID, templateId, buildStickerEmailParams(data, audience), EMAILJS_PUBLIC_KEY).finally(() => {
+    // 회사 → 고객 순서로 한 통씩 (동시에 보내면 Gmail SMTP가 421 동시 연결 초과로 거절함)
+    const sendTo = async (templateId, audience) => {
+      try {
+        return await sendEmailWithRetry(templateId, buildStickerEmailParams(data, audience));
+      } finally {
         // 한 통 끝날 때마다 진행률만 올림 (문구는 그대로)
         doneUnits += 1;
         sentCount += 1;
         if (sentCount < totalSends) report();
-      });
+      }
+    };
 
-    const [companyResult, customerResult] = await Promise.allSettled([
-      sendTo(STICKER_EMAILJS_COMPANY_TEMPLATE_ID, "company"),
-      needsCustomer ? sendTo(STICKER_EMAILJS_CUSTOMER_TEMPLATE_ID, "customer") : Promise.resolve(true),
-    ]);
-
-    if (companyResult.status === "rejected") {
-      const err = companyResult.reason;
+    try {
+      await sendTo(STICKER_EMAILJS_COMPANY_TEMPLATE_ID, "company");
+    } catch (err) {
       return { ok: false, message: `${failWhere}${getStickerSubmitFailMessage(err)}`, systemIssue: isStickerEmailSystemIssue(err) };
     }
 
-    if (customerResult.status === "rejected") {
-      console.error("[고객 메일 발송 실패]", customerResult.reason);
-      warnings.push(`${failWhere}고객 확인 메일 발송은 실패했습니다.`.trim());
+    if (needsCustomer) {
+      await wait(STICKER_MAIL_GAP_MS);
+      try {
+        await sendTo(STICKER_EMAILJS_CUSTOMER_TEMPLATE_ID, "customer");
+      } catch (err) {
+        console.error("[고객 메일 발송 실패]", err);
+        warnings.push(`${failWhere}고객 확인 메일 발송은 실패했습니다.`.trim());
+      }
     }
 
-    if (i < total - 1) await wait(1200);
+    if (i < total - 1) await wait(STICKER_MAIL_GAP_MS);
   }
 
   if (warnings.length) warnings.unshift("시안은 정상 접수되었지만");

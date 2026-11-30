@@ -93,18 +93,25 @@ function syncPaperOptions() {
     el.classList.toggle("is-on", n > 0);
     el.querySelector(".stkQtyNum").textContent = n;
     el.querySelector('[data-qty-step="-1"]').disabled = stickerState.locked || n <= 0;
-    el.querySelector('[data-qty-step="1"]').disabled = stickerState.locked || total >= STICKER_MAX_SHEETS;
+    el.querySelector('[data-qty-step="1"]').disabled = stickerState.locked || total >= STICKER_MAX_SAME_QTY;
   });
 
   // 2장 이상일 때만 시안 방식 선택 (용지가 섞이면 장마다 다른 시안만 가능)
   if (designModeBoxEl) designModeBoxEl.hidden = total < 2;
+  // 9장을 넘으면 장마다 다른 시안은 고를 수 없음 (같은 시안만)
   const sameOk = canUseSameDesign();
+  const eachOk = total <= STICKER_MAX_SHEETS;
   designModeBoxEl?.querySelectorAll("input[name=designMode]").forEach((input) => {
     input.checked = input.value === (isSameDesign() ? "same" : "each");
     if (input.value === "same") input.disabled = stickerState.locked || !sameOk;
-    else input.disabled = stickerState.locked;
+    else input.disabled = stickerState.locked || !eachOk;
   });
-  if (designModeNoteEl) designModeNoteEl.hidden = sameOk || total < 2;
+  if (designModeNoteEl) {
+    designModeNoteEl.hidden = total < 2 || (sameOk && eachOk);
+    designModeNoteEl.textContent = !sameOk
+      ? "용지 사이즈가 서로 달라서 장마다 따로 만들어요."
+      : `${STICKER_MAX_SHEETS}장을 넘으면 모든 장 같은 시안으로만 만들 수 있어요.`;
+  }
 }
 
 // 수량 / 시안 방식을 바꾸고 시안 목록을 다시 맞춤 (확인이 필요하면 묻고 진행)
@@ -141,20 +148,30 @@ function changeOrderOptions(nextQty, nextMode) {
 function stepPaperQty(key, step) {
   const qty = { ...stickerState.order.qty };
   const next = Math.max(0, (qty[key] || 0) + step);
-  if (step > 0 && getTotalQty() >= STICKER_MAX_SHEETS) {
-    showToast(`한 번에 최대 ${STICKER_MAX_SHEETS}장까지 주문할 수 있어요.`, "warn", 2400);
+  qty[key] = next;
+  if (step > 0 && !isOrderQtyAllowed(qty, stickerState.order.mode)) {
+    const total = getTotalQty();
+    const msg =
+      total >= STICKER_MAX_SAME_QTY
+        ? `같은 시안은 한 번에 최대 ${STICKER_MAX_SAME_QTY}장까지 주문할 수 있어요.`
+        : `장마다 다른 시안(또는 용지 섞임)은 최대 ${STICKER_MAX_SHEETS}장까지예요. 한 종류 용지에 '모든 장 같은 시안'이면 ${STICKER_MAX_SAME_QTY}장까지 가능해요.`;
+    showToast(msg, "warn", 3200);
     return;
   }
-  qty[key] = next;
   changeOrderOptions(qty, stickerState.order.mode);
 }
 
 // 새로고침 복원용 - 묻지 않고 바로 적용
 function applyOrderOptions(qty, mode) {
   Object.keys(stickerState.order.qty).forEach((key) => {
-    stickerState.order.qty[key] = Math.max(0, Math.min(STICKER_MAX_SHEETS, Number(qty?.[key]) || 0));
+    stickerState.order.qty[key] = Math.max(0, Math.min(STICKER_MAX_SAME_QTY, Number(qty?.[key]) || 0));
   });
   stickerState.order.mode = mode === "each" ? "each" : "same";
+  // 저장값이 한도를 넘으면 같은 시안으로, 그래도 넘으면 수량 초기화
+  if (!isOrderQtyAllowed(stickerState.order.qty, stickerState.order.mode)) stickerState.order.mode = "same";
+  if (!isOrderQtyAllowed(stickerState.order.qty, stickerState.order.mode)) {
+    Object.keys(stickerState.order.qty).forEach((key) => (stickerState.order.qty[key] = 0));
+  }
   rebuildSheets();
   onOrderOptionsChanged();
 }

@@ -76,7 +76,8 @@ function renderPaperOptions(containerEl) {
           </span>
           <div class="stkQty">
             <button aria-label="${paper.key} 한 장 빼기" class="stkQtyBtn" data-qty-step="-1" type="button">−</button>
-            <b aria-live="polite" class="stkQtyNum">0</b>
+            <input aria-label="${paper.key} 수량" autocomplete="off" class="stkQtyNum" data-qty-input
+              enterkeyhint="done" inputmode="numeric" maxlength="5" pattern="[0-9]*" type="text" value="0" />
             <button aria-label="${paper.key} 한 장 더하기" class="stkQtyBtn" data-qty-step="1" type="button">+</button>
           </div>
         </div>
@@ -91,20 +92,29 @@ function syncPaperOptions() {
   paperOptionsEl?.querySelectorAll("[data-paper]").forEach((el) => {
     const n = stickerState.order.qty[el.dataset.paper] || 0;
     el.classList.toggle("is-on", n > 0);
-    el.querySelector(".stkQtyNum").textContent = n;
+    const input = el.querySelector(".stkQtyNum");
+    input.value = n;
+    input.disabled = stickerState.locked;
     el.querySelector('[data-qty-step="-1"]').disabled = stickerState.locked || n <= 0;
-    el.querySelector('[data-qty-step="1"]').disabled = stickerState.locked || total >= STICKER_MAX_SHEETS;
+    el.querySelector('[data-qty-step="1"]').disabled = stickerState.locked;
   });
 
   // 2장 이상일 때만 시안 방식 선택 (용지가 섞이면 장마다 다른 시안만 가능)
   if (designModeBoxEl) designModeBoxEl.hidden = total < 2;
+  // 9장을 넘으면 장마다 다른 시안은 고를 수 없음 (같은 시안만)
   const sameOk = canUseSameDesign();
+  const eachOk = total <= STICKER_MAX_SHEETS;
   designModeBoxEl?.querySelectorAll("input[name=designMode]").forEach((input) => {
     input.checked = input.value === (isSameDesign() ? "same" : "each");
     if (input.value === "same") input.disabled = stickerState.locked || !sameOk;
-    else input.disabled = stickerState.locked;
+    else input.disabled = stickerState.locked || !eachOk;
   });
-  if (designModeNoteEl) designModeNoteEl.hidden = sameOk || total < 2;
+  if (designModeNoteEl) {
+    designModeNoteEl.hidden = total < 2 || (sameOk && eachOk);
+    designModeNoteEl.textContent = !sameOk
+      ? "용지 사이즈가 서로 달라서 장마다 따로 만들어요."
+      : `${STICKER_MAX_SHEETS}장을 넘으면 모든 장 같은 시안으로만 만들 수 있어요.`;
+  }
 }
 
 // 수량 / 시안 방식을 바꾸고 시안 목록을 다시 맞춤 (확인이 필요하면 묻고 진행)
@@ -141,20 +151,55 @@ function changeOrderOptions(nextQty, nextMode) {
 function stepPaperQty(key, step) {
   const qty = { ...stickerState.order.qty };
   const next = Math.max(0, (qty[key] || 0) + step);
-  if (step > 0 && getTotalQty() >= STICKER_MAX_SHEETS) {
-    showToast(`한 번에 최대 ${STICKER_MAX_SHEETS}장까지 주문할 수 있어요.`, "warn", 2400);
+  qty[key] = next;
+  if (step > 0 && !isOrderQtyAllowed(qty, stickerState.order.mode)) {
+    showToast(
+      `장마다 다른 시안(또는 용지 섞임)은 최대 ${STICKER_MAX_SHEETS}장까지예요. 한 종류 용지에 '모든 장 같은 시안'이면 수량 제한 없이 주문할 수 있어요.`,
+      "warn",
+      3200,
+    );
     return;
   }
-  qty[key] = next;
+  changeOrderOptions(qty, stickerState.order.mode);
+}
+
+// 수량 칸에 직접 입력한 값 적용 (안 되는 수량이면 안내 후 원래 값으로)
+function setPaperQty(key, value) {
+  const n = Math.max(0, Math.floor(Number(value) || 0));
+  if (n === (stickerState.order.qty[key] || 0)) {
+    syncPaperOptions();
+    return;
+  }
+  const qty = { ...stickerState.order.qty, [key]: n };
+  if (!isOrderQtyAllowed(qty, stickerState.order.mode)) {
+    // 한 종류 용지면 같은 시안으로 바꿔서 적용
+    if (isOrderQtyAllowed(qty, "same") && Object.values(qty).filter((v) => v > 0).length === 1) {
+      showToast(`${STICKER_MAX_SHEETS}장을 넘어서 '모든 장 같은 시안'으로 바꿨어요.`, "info", 2800);
+      changeOrderOptions(qty, "same");
+      return;
+    }
+    showToast(
+      `장마다 다른 시안(또는 용지 섞임)은 최대 ${STICKER_MAX_SHEETS}장까지예요. 한 종류 용지에 '모든 장 같은 시안'이면 수량 제한 없이 주문할 수 있어요.`,
+      "warn",
+      3200,
+    );
+    syncPaperOptions();
+    return;
+  }
   changeOrderOptions(qty, stickerState.order.mode);
 }
 
 // 새로고침 복원용 - 묻지 않고 바로 적용
 function applyOrderOptions(qty, mode) {
   Object.keys(stickerState.order.qty).forEach((key) => {
-    stickerState.order.qty[key] = Math.max(0, Math.min(STICKER_MAX_SHEETS, Number(qty?.[key]) || 0));
+    stickerState.order.qty[key] = Math.max(0, Math.floor(Number(qty?.[key]) || 0));
   });
   stickerState.order.mode = mode === "each" ? "each" : "same";
+  // 저장값이 한도를 넘으면 같은 시안으로, 그래도 넘으면 수량 초기화
+  if (!isOrderQtyAllowed(stickerState.order.qty, stickerState.order.mode)) stickerState.order.mode = "same";
+  if (!isOrderQtyAllowed(stickerState.order.qty, stickerState.order.mode)) {
+    Object.keys(stickerState.order.qty).forEach((key) => (stickerState.order.qty[key] = 0));
+  }
   rebuildSheets();
   onOrderOptionsChanged();
 }
@@ -615,6 +660,23 @@ function bindOrderEvents() {
     const btn = e.target.closest("[data-qty-step]");
     if (!btn || stickerState.locked) return;
     stepPaperQty(btn.closest("[data-paper]").dataset.paper, Number(btn.dataset.qtyStep));
+  });
+
+  // 수량 직접 입력 - 숫자만 받고, 칸을 벗어나거나 Enter를 누르면 적용
+  paperOptionsEl?.addEventListener("input", (e) => {
+    if (!e.target.matches("[data-qty-input]")) return;
+    const digits = e.target.value.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+    if (digits !== e.target.value) e.target.value = digits;
+  });
+  paperOptionsEl?.addEventListener("change", (e) => {
+    if (!e.target.matches("[data-qty-input]") || stickerState.locked) return;
+    setPaperQty(e.target.closest("[data-paper]").dataset.paper, e.target.value);
+  });
+  paperOptionsEl?.addEventListener("focusin", (e) => {
+    if (e.target.matches("[data-qty-input]")) e.target.select();
+  });
+  paperOptionsEl?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.matches("[data-qty-input]")) e.target.blur();
   });
 
   designModeBoxEl?.addEventListener("change", (e) => {

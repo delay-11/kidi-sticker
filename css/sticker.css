@@ -191,9 +191,29 @@ body.stickerPage[data-step="editor"] .stkEditorCard {
 }
 
 .stkQtyNum {
-    min-width: 2ch;
+    width: 5ch;
+    min-width: 0;
+    padding: 2px 0;
+    height: 34px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
     font-size: 18px;
+    font-weight: 700;
     text-align: center;
+}
+
+.stkQtyNum:focus {
+    outline: none;
+    border-color: var(--acc-strong);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 25%, transparent);
+}
+
+.stkQtyNum:disabled {
+    color: var(--faint);
+    background: var(--surface-3);
 }
 
 /* 시안 방식 (2장 이상) */

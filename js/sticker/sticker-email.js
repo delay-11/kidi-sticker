@@ -72,10 +72,18 @@ function withPngDpi(pngBytes, dpi) {
 }
 
 /* =========================================================
- * 인쇄용 시안 PNG (투명 배경, 안내선 없음)
- * - 첨부 용량 한도 안에 들어올 때까지 해상도를 단계적으로 낮춤
+ * 인쇄용 시안 이미지 (투명 배경, 안내선 없음)
+ * - 해상도마다 PNG(무손실) → 안 들어가면 같은 해상도로 WebP(투명 유지)
+ *   → 그래도 안 들어가면 그때 해상도를 한 단계 낮춤
+ * - 수정 이유: 사진 스티커가 여러 개인 장은 PNG가 300dpi에서 10MB가 넘어
+ *   72~100dpi까지 떨어지며 전부 뭉개졌음. WebP 90%면 같은 장이
+ *   300dpi에서도 1MB 안팎이라 해상도를 유지할 수 있음
+ * - WebP로 저장할 수 없는 브라우저(아이폰 Safari 등)는 toBlob이 PNG를
+ *   돌려주므로 blob.type으로 확인하고, 그때는 기존처럼 PNG만 사용
 ========================================================= */
-async function renderSheetPng(maxBytes, target = getAllSheets()[stickerState.sheetIndex]) {
+let stickerWebpSupported = null;
+
+async function renderSheetImage(maxBytes, target = getAllSheets()[stickerState.sheetIndex]) {
   const paper = getPaper(target.paper);
 
   for (const dpi of STICKER_EXPORT_DPI_STEPS) {
@@ -89,15 +97,32 @@ async function renderSheetPng(maxBytes, target = getAllSheets()[stickerState.she
     canvas.height = h;
     withSheet(target, () => renderStickerSheet(canvas.getContext("2d"), pxPerMm));
 
-    const blob = await canvasToBlob(canvas, "image/png");
-    const bytes = withPngDpi(new Uint8Array(await blob.arrayBuffer()), dpi);
-    const base64 = bytesToBase64(bytes);
+    try {
+      const pngBlob = await canvasToBlob(canvas, "image/png");
+      const pngBase64 = bytesToBase64(withPngDpi(new Uint8Array(await pngBlob.arrayBuffer()), dpi));
+      if (pngBase64.length <= maxBytes) {
+        return { base64: pngBase64, format: "png", dpi, w, h, fits: true };
+      }
 
-    canvas.width = 0;
-    canvas.height = 0;
+      if (stickerWebpSupported !== false) {
+        for (const quality of STICKER_EXPORT_WEBP_QUALITIES) {
+          const webpBlob = await canvasToBlob(canvas, "image/webp", quality);
+          stickerWebpSupported = webpBlob.type === "image/webp";
+          if (!stickerWebpSupported) break;
 
-    if (base64.length <= maxBytes || dpi === STICKER_EXPORT_DPI_STEPS.at(-1)) {
-      return { base64, dpi, w, h, fits: base64.length <= maxBytes };
+          const webpBase64 = bytesToBase64(new Uint8Array(await webpBlob.arrayBuffer()));
+          if (webpBase64.length <= maxBytes) {
+            return { base64: webpBase64, format: "webp", dpi, w, h, fits: true };
+          }
+        }
+      }
+
+      if (dpi === STICKER_EXPORT_DPI_STEPS.at(-1)) {
+        return { base64: pngBase64, format: "png", dpi, w, h, fits: false };
+      }
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
     }
   }
 
@@ -137,14 +162,15 @@ async function buildStickerMailData(target, index = 0, total = 1) {
   const paper = getPaper(target.paper);
   const copies = getSheetCopies();
 
-  const sheet = await renderSheetPng(STICKER_ATTACHMENT_MAX_BYTES, target);
+  const sheet = await renderSheetImage(STICKER_ATTACHMENT_MAX_BYTES, target);
   if (!sheet.fits) {
     throw new Error("시안 이미지 용량이 너무 커서 첨부할 수 없습니다.");
   }
 
   const part = total > 1 ? `_${index + 1}of${total}` : copies > 1 ? `_x${copies}` : "";
   const sheetFile = {
-    filename: `${safeFilePart(orderNo)}_UVDTF_${paper.key}${part}.png`,
+    // WebP에는 PNG처럼 DPI 정보를 넣을 수 없어 파일명에 dpi를 적어 둠 (인쇄 배율 확인용)
+    filename: `${safeFilePart(orderNo)}_UVDTF_${paper.key}${part}_${sheet.dpi}dpi.${sheet.format}`,
     file: sheet.base64,
   };
 
@@ -201,7 +227,7 @@ function buildStickerAttachmentHtml(data, files) {
     .map((f) => `<div>${esc(f.filename)}</div>`)
     .join("");
 
-  const sizeNote = `<div style="color:#667085;">시안 PNG: ${esc(paper.key)} ${esc(mmToCmText(paper.w))}×${esc(mmToCmText(paper.h))}cm · ${esc(sheet.dpi)}dpi (${esc(sheet.w)}×${esc(sheet.h)}px) · 투명 배경</div>`;
+  const sizeNote = `<div style="color:#667085;">시안 ${sheet.format === "webp" ? "WebP" : "PNG"}: ${esc(paper.key)} ${esc(mmToCmText(paper.w))}×${esc(mmToCmText(paper.h))}cm · ${esc(sheet.dpi)}dpi (${esc(sheet.w)}×${esc(sheet.h)}px) · 투명 배경</div>`;
 
   return `
     <div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.7;color:#111;">

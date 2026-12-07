@@ -18,6 +18,8 @@ const stickerState = {
   multiIds: [],
   // 드래그 선택 중인 영역 (mm)
   marquee: null,
+  // 끌고 있는 스티커 id (주변 간격 표시용, 드래그 중에만)
+  gapFocusIds: null,
   // 자동 배치 설정 - 배치한 뒤에도 크기/여백을 바꾸면 다시 배치하기 위해 보관
   fill: null,
   locked: false,
@@ -135,6 +137,115 @@ function nudgeObjectIntoSafe(obj) {
 }
 
 /* =========================================================
+ * 스티커 사이 간격 (최소 STICKER_MIN_GAP_MM)
+ * - 회전까지 반영한 스티커 사각형끼리의 가장 가까운 거리
+ * - 겹치면 거리 0
+========================================================= */
+function closestPointOnSegment(p, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+  return { x: a.x + t * dx, y: a.y + t * dy };
+}
+
+// 볼록 사각형 두 개가 겹치는지 (분리축 검사)
+function polygonsOverlap(a, b) {
+  for (const poly of [a, b]) {
+    for (let i = 0; i < poly.length; i += 1) {
+      const p1 = poly[i];
+      const p2 = poly[(i + 1) % poly.length];
+      const nx = p2.y - p1.y;
+      const ny = p1.x - p2.x;
+      const project = (pts) => pts.map((p) => p.x * nx + p.y * ny);
+      const pa = project(a);
+      const pb = project(b);
+      if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) return false;
+    }
+  }
+  return true;
+}
+
+// 두 스티커 사이 가장 가까운 거리(mm)와 그 두 점
+function getObjectGap(objA, objB) {
+  const a = getObjectCorners(objA);
+  const b = getObjectCorners(objB);
+
+  if (polygonsOverlap(a, b)) {
+    const mid = { x: (objA.cx + objB.cx) / 2, y: (objA.cy + objB.cy) / 2 };
+    return { dist: 0, p1: mid, p2: mid };
+  }
+
+  let best = { dist: Infinity, p1: null, p2: null };
+  const check = (pts, poly, flip) => {
+    pts.forEach((p) => {
+      for (let i = 0; i < poly.length; i += 1) {
+        const q = closestPointOnSegment(p, poly[i], poly[(i + 1) % poly.length]);
+        const d = Math.hypot(p.x - q.x, p.y - q.y);
+        if (d < best.dist) best = flip ? { dist: d, p1: q, p2: p } : { dist: d, p1: p, p2: q };
+      }
+    });
+  };
+  check(a, b, false);
+  check(b, a, true);
+
+  // 둘 다 똑바로(0/90/180/270도) 놓였고 서로 마주 보면, 거리선을 모서리 대신
+  // 마주 보는 구간 가운데에 그림 (모서리의 선택 핸들에 가려지지 않게)
+  const straight = (o) => Math.abs(Math.sin(2 * (o.rot || 0))) < 0.01;
+  if (straight(objA) && straight(objB) && best.dist > 0) {
+    const ba = getObjectBounds(objA);
+    const bb = getObjectBounds(objB);
+    const overlapY = [Math.max(ba.minY, bb.minY), Math.min(ba.maxY, bb.maxY)];
+    const overlapX = [Math.max(ba.minX, bb.minX), Math.min(ba.maxX, bb.maxX)];
+    if (overlapY[0] < overlapY[1] && (ba.maxX <= bb.minX || bb.maxX <= ba.minX)) {
+      const y = (overlapY[0] + overlapY[1]) / 2;
+      const left = ba.maxX <= bb.minX;
+      best = { dist: best.dist, p1: { x: left ? ba.maxX : ba.minX, y }, p2: { x: left ? bb.minX : bb.maxX, y } };
+    } else if (overlapX[0] < overlapX[1] && (ba.maxY <= bb.minY || bb.maxY <= ba.minY)) {
+      const x = (overlapX[0] + overlapX[1]) / 2;
+      const top = ba.maxY <= bb.minY;
+      best = { dist: best.dist, p1: { x, y: top ? ba.maxY : ba.minY }, p2: { x, y: top ? bb.minY : bb.maxY } };
+    }
+  }
+  return best;
+}
+
+// 간격이 기준보다 가까운 스티커 쌍 목록 [{ a, b, dist, p1, p2 }]
+// - near: 이 거리(mm)보다 가까운 쌍을 모두 (기본은 최소 간격 위반만)
+function getGapPairs(objects = stickerState.objects, near = STICKER_MIN_GAP_MM, onlyIds = null) {
+  const eps = 0.05;
+  const boxes = objects.map(getObjectBounds);
+  const pairs = [];
+
+  for (let i = 0; i < objects.length; i += 1) {
+    for (let j = i + 1; j < objects.length; j += 1) {
+      if (onlyIds && !onlyIds.has(objects[i].id) && !onlyIds.has(objects[j].id)) continue;
+      const bi = boxes[i];
+      const bj = boxes[j];
+      // 바깥 상자끼리 이미 충분히 멀면 계산 생략
+      if (bi.minX - bj.maxX >= near || bj.minX - bi.maxX >= near || bi.minY - bj.maxY >= near || bj.minY - bi.maxY >= near) continue;
+
+      const gap = getObjectGap(objects[i], objects[j]);
+      if (gap.dist < near - eps) pairs.push({ a: objects[i], b: objects[j], ...gap });
+    }
+  }
+  return pairs;
+}
+
+function getGapViolations(objects = stickerState.objects) {
+  return getGapPairs(objects, STICKER_MIN_GAP_MM);
+}
+
+function getTooCloseObjectIds(objects = stickerState.objects) {
+  const ids = new Set();
+  getGapViolations(objects).forEach((v) => {
+    ids.add(v.a.id);
+    ids.add(v.b.id);
+  });
+  return ids;
+}
+
+/* =========================================================
  * 투명 영역 체크무늬 패턴
 ========================================================= */
 let checkerPatternCanvas = null;
@@ -201,6 +312,8 @@ function renderStickerSheet(targetCtx, pxPerMm, opts = {}) {
 
   if (opts.guides) drawSheetGuides(targetCtx, pxPerMm, opts);
   if (opts.selection) drawSelection(targetCtx, pxPerMm, opts);
+  // 간격 표시는 선택 핸들 위에 (거리 숫자가 가려지지 않게)
+  if (opts.gaps) drawGapGuides(targetCtx, pxPerMm, opts);
 
   targetCtx.restore();
 }
@@ -254,6 +367,102 @@ function drawSheetGuides(targetCtx, pxPerMm, opts = {}) {
     targetCtx.fillText("인쇄 안전선", safe.x * pxPerMm + 4 * lw, marginPx / 2);
   }
   targetCtx.restore();
+}
+
+/* =========================================================
+ * 간격 표시 (제작 화면 전용)
+ * - 최소 간격(1cm)보다 가까운 스티커: 빨간 점선 테두리 + 거리 표시 (항상)
+ * - 끌고 있는 스티커(stickerState.gapFocusIds): 주변 2cm 안 스티커까지의 거리를
+ *   파란 선으로 표시 (1cm 미만이면 빨간색)
+========================================================= */
+const GAP_OK_COLOR = "#2563eb";
+const GAP_BAD_COLOR = "#d92d20";
+
+function drawGapLabel(targetCtx, x, y, text, color, lw) {
+  targetCtx.save();
+  targetCtx.font = `700 ${11 * lw}px Pretendard, system-ui, sans-serif`;
+  const tw = targetCtx.measureText(text).width;
+  const padX = 5 * lw;
+  const h = 17 * lw;
+  const bx = x - tw / 2 - padX;
+  const by = y - h / 2;
+  targetCtx.fillStyle = color;
+  if (typeof targetCtx.roundRect === "function") {
+    targetCtx.beginPath();
+    targetCtx.roundRect(bx, by, tw + padX * 2, h, 5 * lw);
+    targetCtx.fill();
+  } else {
+    targetCtx.fillRect(bx, by, tw + padX * 2, h);
+  }
+  targetCtx.fillStyle = "#ffffff";
+  targetCtx.textBaseline = "middle";
+  targetCtx.fillText(text, bx + padX, y + 0.5 * lw);
+  targetCtx.restore();
+}
+
+function drawGapLine(targetCtx, pxPerMm, pair, color, lw) {
+  const x1 = pair.p1.x * pxPerMm;
+  const y1 = pair.p1.y * pxPerMm;
+  const x2 = pair.p2.x * pxPerMm;
+  const y2 = pair.p2.y * pxPerMm;
+
+  targetCtx.save();
+  targetCtx.strokeStyle = color;
+  targetCtx.fillStyle = color;
+  targetCtx.lineWidth = 1.5 * lw;
+  if (pair.dist > 0) {
+    targetCtx.beginPath();
+    targetCtx.moveTo(x1, y1);
+    targetCtx.lineTo(x2, y2);
+    targetCtx.stroke();
+    [[x1, y1], [x2, y2]].forEach(([x, y]) => {
+      targetCtx.beginPath();
+      targetCtx.arc(x, y, 2.5 * lw, 0, Math.PI * 2);
+      targetCtx.fill();
+    });
+  }
+  targetCtx.restore();
+
+  const text = pair.dist > 0 ? `${mmToCmText(pair.dist)}cm` : "겹침";
+  drawGapLabel(targetCtx, (x1 + x2) / 2, (y1 + y2) / 2, text, color, lw);
+}
+
+function drawGapGuides(targetCtx, pxPerMm, opts = {}) {
+  const lw = opts.lineScale || 1;
+  const violations = getGapViolations();
+  const tooClose = new Set();
+  violations.forEach((v) => {
+    tooClose.add(v.a);
+    tooClose.add(v.b);
+  });
+
+  // 너무 가까운 스티커 테두리
+  if (tooClose.size) {
+    targetCtx.save();
+    targetCtx.strokeStyle = GAP_BAD_COLOR;
+    targetCtx.lineWidth = 2 * lw;
+    targetCtx.setLineDash([5 * lw, 3 * lw]);
+    tooClose.forEach((obj) => {
+      const pts = getObjectCorners(obj);
+      targetCtx.beginPath();
+      pts.forEach((p, i) => targetCtx[i ? "lineTo" : "moveTo"](p.x * pxPerMm, p.y * pxPerMm));
+      targetCtx.closePath();
+      targetCtx.stroke();
+    });
+    targetCtx.restore();
+  }
+
+  // 끌고 있는 스티커 주변 거리 (1cm 이상이면 파란색)
+  const focus = stickerState.gapFocusIds;
+  if (focus?.size) {
+    getGapPairs(stickerState.objects, STICKER_MIN_GAP_MM * 2, focus)
+      .filter((pair) => pair.dist >= STICKER_MIN_GAP_MM - 0.05)
+      // 같이 끌고 있는 스티커끼리는 간격이 안 바뀌므로 생략
+      .filter((pair) => !(focus.has(pair.a.id) && focus.has(pair.b.id)))
+      .forEach((pair) => drawGapLine(targetCtx, pxPerMm, pair, GAP_OK_COLOR, lw));
+  }
+
+  violations.forEach((pair) => drawGapLine(targetCtx, pxPerMm, pair, GAP_BAD_COLOR, lw));
 }
 
 /* =========================================================

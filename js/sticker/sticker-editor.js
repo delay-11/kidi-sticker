@@ -163,6 +163,7 @@ function redrawEditor() {
     guides: true,
     guideLabel: true,
     highlightOutOfSafe: true,
+    gaps: !stickerState.locked,
     selection: !stickerState.locked,
   });
 }
@@ -306,7 +307,7 @@ function getAddWidthMm() {
 }
 
 // 안전선 안에서 기존 스티커와 겹치지 않는 첫 위치 (위→아래, 왼→오른쪽)
-function findFreeSpot(w, h, gap = 2) {
+function findFreeSpot(w, h, gap = STICKER_MIN_GAP_MM) {
   const safe = getSafeRect();
   const boxes = stickerState.objects.map(getObjectBounds);
   const step = 2;
@@ -777,9 +778,20 @@ function countOtherStickers(template) {
   return stickerState.objects.filter((o) => !ids.has(o.sourceId)).length;
 }
 
+// 자동 배치 여백 - 스티커끼리 최소 간격(1cm)보다 작게는 배치하지 않음
 function readFillGap() {
   const gapCm = parseFloat(fillGapEl?.value);
-  return Number.isFinite(gapCm) && gapCm >= 0 ? gapCm * 10 : STICKER_DEFAULT_GAP_MM;
+  const gap = Number.isFinite(gapCm) && gapCm >= 0 ? gapCm * 10 : STICKER_DEFAULT_GAP_MM;
+  return Math.max(STICKER_MIN_GAP_MM, gap);
+}
+
+// 여백 칸을 벗어날 때 1cm보다 작으면 1cm로 되돌리고 안내
+function enforceFillGapMin() {
+  if (!fillGapEl) return;
+  const gapCm = parseFloat(fillGapEl.value);
+  if (Number.isFinite(gapCm) && gapCm * 10 >= STICKER_MIN_GAP_MM) return;
+  fillGapEl.value = mmToCmText(STICKER_MIN_GAP_MM);
+  showToast(`스티커 사이 여백은 최소 ${mmToCmText(STICKER_MIN_GAP_MM)}cm예요.`, "warn", 2400);
 }
 
 // 세트 세로/가로 비율 (스티커 1개면 원본 이미지 비율)
@@ -1258,6 +1270,111 @@ function onCanvasPointerDown(e) {
   dragState = { mode: "move", obj: target, start: p, startCx: target.cx, startCy: target.cy };
 }
 
+/* =========================================================
+ * 직접 옮길 때 최소 간격(1cm) 지키기
+ * - 1cm보다 가까이 들어가면 가장 가까운 1cm 자리로 밀어냄 (들어갈 수 없음)
+ * - 1cm ~ 1.3cm 사이로 다가가면 정확히 1cm로 붙음
+ * - 회전한 스티커는 바깥 상자 기준 (실제 간격은 항상 그 이상)
+ * - 밀어낼 자리가 없으면(빽빽함) 마지막으로 괜찮았던 위치에 머묾
+========================================================= */
+function getBoxGap(a, b) {
+  const gx = Math.max(b.minX - a.maxX, a.minX - b.maxX, 0);
+  const gy = Math.max(b.minY - a.maxY, a.minY - b.maxY, 0);
+  return { gx, gy, dist: Math.hypot(gx, gy), overlapX: a.minX < b.maxX && b.minX < a.maxX, overlapY: a.minY < b.maxY && b.minY < a.maxY };
+}
+
+function shiftObjects(objs, dx, dy) {
+  objs.forEach((o) => {
+    o.cx += dx;
+    o.cy += dy;
+  });
+}
+
+// 1cm 근처면 정확히 1cm로 (가로 / 세로 따로)
+function snapMovingToGap(moving, others) {
+  const G = STICKER_MIN_GAP_MM;
+  const S = STICKER_GAP_SNAP_MM;
+  let snapX = null;
+  let snapY = null;
+
+  moving.forEach((m) => {
+    const bm = getObjectBounds(m);
+    others.forEach((o) => {
+      const bo = getObjectBounds(o);
+      const g = getBoxGap(bm, bo);
+      if (g.overlapY) {
+        const right = bo.minX - bm.maxX;
+        const left = bm.minX - bo.maxX;
+        if (right >= G - 0.01 && right <= G + S && (snapX === null || Math.abs(right - G) < Math.abs(snapX))) snapX = right - G;
+        if (left >= G - 0.01 && left <= G + S && (snapX === null || Math.abs(left - G) < Math.abs(snapX))) snapX = -(left - G);
+      }
+      if (g.overlapX) {
+        const down = bo.minY - bm.maxY;
+        const up = bm.minY - bo.maxY;
+        if (down >= G - 0.01 && down <= G + S && (snapY === null || Math.abs(down - G) < Math.abs(snapY))) snapY = down - G;
+        if (up >= G - 0.01 && up <= G + S && (snapY === null || Math.abs(up - G) < Math.abs(snapY))) snapY = -(up - G);
+      }
+    });
+  });
+
+  shiftObjects(moving, snapX || 0, snapY || 0);
+}
+
+// 1cm보다 가까운 스티커가 있으면 가장 적게 움직이는 방향으로 밀어냄 - 성공하면 true
+function pushMovingOutOfGap(moving, others) {
+  const G = STICKER_MIN_GAP_MM;
+  const eps = 0.01;
+
+  for (let iter = 0; iter < 16; iter += 1) {
+    let pushed = false;
+
+    for (const m of moving) {
+      const bm = getObjectBounds(m);
+      for (const o of others) {
+        const bo = getObjectBounds(o);
+        if (getBoxGap(bm, bo).dist >= G - eps) continue;
+
+        const options = [
+          [bo.minX - G - bm.maxX, 0],
+          [bo.maxX + G - bm.minX, 0],
+          [0, bo.minY - G - bm.maxY],
+          [0, bo.maxY + G - bm.minY],
+        ];
+        const [dx, dy] = options.reduce((best, opt) => (Math.hypot(...opt) < Math.hypot(...best) ? opt : best));
+        shiftObjects(moving, dx, dy);
+        pushed = true;
+        break;
+      }
+      if (pushed) break;
+    }
+
+    if (!pushed) return true;
+  }
+  return false;
+}
+
+function enforceMoveGap(moving, fallback) {
+  const ids = new Set(moving.map((o) => o.id));
+  const others = stickerState.objects.filter((o) => !ids.has(o.id));
+  if (!others.length) return;
+
+  snapMovingToGap(moving, others);
+  if (pushMovingOutOfGap(moving, others)) return;
+
+  // 밀어낼 자리가 없음 - 직전 위치로
+  moving.forEach((o) => {
+    const prev = fallback?.get(o.id);
+    if (prev) {
+      o.cx = prev.cx;
+      o.cy = prev.cy;
+    }
+  });
+}
+
+function snapshotPositions(objs) {
+  return new Map(objs.map((o) => [o.id, { cx: o.cx, cy: o.cy }]));
+}
+
 function snapAngle(rad) {
   const step = Math.PI / 2;
   const nearest = Math.round(rad / step) * step;
@@ -1294,13 +1411,22 @@ function onCanvasPointerMove(e) {
 
   markDragChanged();
 
+  // 끌고 있는 스티커 주변 간격 표시
+  if (!stickerState.gapFocusIds) {
+    const ids = dragState.mode === "moveGroup" ? dragState.items.map((it) => it.obj.id) : [obj?.id].filter(Boolean);
+    stickerState.gapFocusIds = new Set(ids);
+  }
+
   if (dragState.mode === "moveGroup") {
     const dx = p.x - dragState.start.x;
     const dy = p.y - dragState.start.y;
+    const moving = dragState.items.map((it) => it.obj);
+    const prev = snapshotPositions(moving);
     dragState.items.forEach((it) => {
       it.obj.cx = it.cx + dx;
       it.obj.cy = it.cy + dy;
     });
+    enforceMoveGap(moving, prev);
   } else if (dragState.mode === "pinch") {
     const pts = Array.from(activePointers.values());
     if (pts.length < 2) return;
@@ -1309,8 +1435,10 @@ function onCanvasPointerMove(e) {
     resizeAroundCenter(obj, dist / dragState.startDist, dragState.startW, dragState.startH);
     obj.rot = snapAngle(dragState.startRot + angle - dragState.startAngle);
   } else if (dragState.mode === "move") {
+    const prev = snapshotPositions([obj]);
     obj.cx = dragState.startCx + (p.x - dragState.start.x);
     obj.cy = dragState.startCy + (p.y - dragState.start.y);
+    enforceMoveGap([obj], prev);
   } else if (dragState.mode === "resize") {
     const local = toObjectLocal(obj, p.x, p.y);
     if (selLockRatioEl?.checked) {
@@ -1367,14 +1495,64 @@ function onCanvasPointerUp(e) {
   }
 
   if (dragState?.mode === "marquee") finishMarquee();
-  else if (dragState) refreshEditor();
+  else if (dragState) {
+    warnIfTooClose(stickerState.gapFocusIds);
+    refreshEditor();
+  }
   dragState = null;
+  if (outsideMarqueePointerId === e.pointerId) outsideMarqueePointerId = null;
+  if (stickerState.gapFocusIds) {
+    stickerState.gapFocusIds = null;
+    redrawEditor();
+  }
 
   // 모바일: 캔버스 작업을 시작하면 도구 패널을 접어서 캔버스를 넓게
   if (mobileMq.matches && isToolPanelCollapsible() && !toolDockEl?.classList.contains("is-collapsed")) {
     setToolPanelCollapsed(true);
     requestAnimationFrame(revealCanvasBelowDock);
   }
+}
+
+// 끌어서 놓은 스티커가 다른 스티커와 1cm보다 가까우면 안내 (표시는 빨간 점선으로 계속 남음)
+function warnIfTooClose(ids) {
+  if (!ids?.size) return;
+  const close = getTooCloseObjectIds();
+  if ([...ids].some((id) => close.has(id))) {
+    showToast(`스티커 사이는 ${mmToCmText(STICKER_MIN_GAP_MM)}cm 이상 띄워주세요. 빨간 점선 스티커는 시안 확정이 안 돼요.`, "warn", 2600);
+  }
+}
+
+/* =========================================================
+ * 캔버스 바깥(편집 영역 빈 곳)에서 마우스로 끌어도 영역 선택 (PC 전용)
+ * - 모바일(터치)은 바깥을 끌면 지금처럼 화면 스크롤
+ * - 버튼 / 입력칸 / 도구 패널 / 상단 바에서는 동작하지 않음
+========================================================= */
+let outsideMarqueePointerId = null;
+
+function onOutsidePointerDown(e) {
+  if (e.pointerType !== "mouse" || e.button !== 0) return;
+  if (stickerState.locked || currentStep !== "editor") return;
+  if (e.target === stickerCanvas) return;
+  if (!e.target.closest?.(".stkEditorCard")) return;
+  if (e.target.closest("button, input, select, textarea, label, a, [role='tab'], .stkToolCol, .stkPill, .stkCmykChip")) return;
+
+  e.preventDefault();
+  const p = eventToMm(e);
+  activePointers.set(e.pointerId, p);
+  outsideMarqueePointerId = e.pointerId;
+  endInputHistory();
+  clearSelection();
+  dragState = { mode: "marquee", start: p };
+  refreshEditor();
+  redrawEditor();
+}
+
+function onOutsidePointerMove(e) {
+  if (e.pointerId === outsideMarqueePointerId) onCanvasPointerMove(e);
+}
+
+function onOutsidePointerUp(e) {
+  if (e.pointerId === outsideMarqueePointerId) onCanvasPointerUp(e);
 }
 
 function onEditorKeyDown(e) {
@@ -1409,10 +1587,27 @@ function onEditorKeyDown(e) {
 
   e.preventDefault();
   pushHistory();
+  const prev = snapshotPositions(objs);
   objs.forEach((o) => {
     o.cx += move[0];
     o.cy += move[1];
   });
+  // 방향키로도 1cm보다 가까이 들어갈 수 없음 (원래부터 가까웠던 경우는 벗어나는 이동만 허용)
+  const ids = new Set(objs.map((o) => o.id));
+  const others = stickerState.objects.filter((o) => !ids.has(o.id));
+  const minGap = (pos) =>
+    Math.min(
+      Infinity,
+      ...objs.flatMap((m) => {
+        const bm = getObjectBounds(pos ? { ...m, ...pos.get(m.id) } : m);
+        return others.map((o) => getBoxGap(bm, getObjectBounds(o)).dist);
+      }),
+    );
+  const before = minGap(prev);
+  const after = minGap(null);
+  if (after < STICKER_MIN_GAP_MM - 0.01 && after < before + 0.01) {
+    objs.forEach((o) => Object.assign(o, prev.get(o.id)));
+  }
   refreshEditor();
 }
 
@@ -1671,6 +1866,11 @@ function bindEditorEvents() {
   stickerCanvas?.addEventListener("pointermove", onCanvasPointerMove);
   stickerCanvas?.addEventListener("pointerup", onCanvasPointerUp);
   stickerCanvas?.addEventListener("pointercancel", onCanvasPointerUp);
+  document.addEventListener("pointerdown", onOutsidePointerDown);
+  window.addEventListener("pointermove", onOutsidePointerMove);
+  window.addEventListener("pointerup", onOutsidePointerUp);
+  window.addEventListener("pointercancel", onOutsidePointerUp);
+  fillGapEl?.addEventListener("blur", enforceFillGapMin);
   document.addEventListener("keydown", onEditorKeyDown);
 
   byId("askModalOk")?.addEventListener("click", () => closeAskModal(true));

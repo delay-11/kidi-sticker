@@ -372,6 +372,20 @@ function validateCanConfirm(showMessage = false) {
       }
       return false;
     }
+
+    // 스티커끼리 최소 간격(1cm) - 제작상 반드시 필요
+    const closeCount = withSheet(sheets[i], () => getGapViolations().length);
+    if (closeCount) {
+      if (showMessage) {
+        if (multi) switchSheet(i);
+        showToast(
+          `${where}스티커 사이 간격이 ${mmToCmText(STICKER_MIN_GAP_MM)}cm보다 가까운 곳이 ${closeCount}곳 있어요. 빨간 점선 스티커를 ${mmToCmText(STICKER_MIN_GAP_MM)}cm 이상 띄워주세요.`,
+          "warn",
+          3600,
+        );
+      }
+      return false;
+    }
   }
 
   return true;

@@ -1,6 +1,6 @@
 /* =========================================================
  * UV DTF 스티커 시안 - 상수
- * - EmailJS 계정/서비스, 회사 메일 주소는 js/constants.js 공용 값을 사용
+ * - 시안 접수 메일은 Google Apps Script 웹앱으로 발송 (apps-script/Code.gs)
 ========================================================= */
 
 /* =========================================================
@@ -9,12 +9,15 @@
 const STICKER_CONFIRM_KEY_PREFIX = "sticker_confirmed_";
 
 /* =========================================================
- * EmailJS 템플릿 (스티커 전용, 키캡 시안과 같은 변수명 사용)
+ * 시안 접수 메일 (Google Apps Script 웹앱)
+ * - 수정 이유: EmailJS 첨부 한도(2MB) 때문에 사진이 많은 시안이 72~100dpi로
+ *   뭉개지고 장마다 메일이 나뉘었음. Apps Script는 메일 1통에 약 18MB까지 첨부 가능
+ * - URL: Apps Script 편집기 → 배포 → 배포 관리에서 확인 (새 버전으로 재배포해도 그대로)
+ * - KEY: apps-script/Code.gs의 SECRET_KEY와 같은 값
 ========================================================= */
-// 회사용 (시안 접수)
-const STICKER_EMAILJS_COMPANY_TEMPLATE_ID = "template_8d570kr";
-// 고객용 (시안 접수 확인)
-const STICKER_EMAILJS_CUSTOMER_TEMPLATE_ID = "template_1d1zx5k";
+const STICKER_MAIL_URL =
+  "https://script.google.com/macros/s/AKfycbxqV8w5M7zlt22fHhNDZjOTnGhE8ySsr0TkmTmp2m_evcFL13hynHkwNyVdNYTngZigWQ/exec";
+const STICKER_MAIL_KEY = "kidi-sticker-2026";
 
 /* =========================================================
  * 이메일 입력 시 추천하는 도메인 (아이디를 입력하면 아래에 목록 표시)
@@ -190,10 +193,19 @@ const STICKER_TEXT_COLORS = [
 
 /* =========================================================
  * 메일 첨부 기준
- * - EmailJS 첨부 한도(2MB)보다 여유 있게 (js/email-send.js와 동일 기준)
- * - 미리보기 썸네일은 첨부가 아닌 본문 변수(50KB 제한)에 들어가므로 작게
+ * - 시안 1장 / 회사 메일 1통의 첨부 합계 상한 (base64 글자 수 기준)
+ *   Apps Script 쪽 상한(apps-script/Code.gs MAX_TOTAL_BYTES 18MB, 실제 파일 기준)보다
+ *   여유 있게 약 12MB(실제 파일)로 잡음. 받는 네이버 메일 한도에 따라 조정
+ * - 미리보기(메일 본문 이미지)는 Apps Script 상한(1장 150KB) 안으로
 ========================================================= */
-const STICKER_ATTACHMENT_MAX_BYTES = 1_600_000;
-const STICKER_PREVIEW_MAX_BYTES = 30_000;
+const STICKER_MAIL_MAX_BASE64 = 16_000_000;
+// 장 1개를 무손실 PNG로 보낼 최대 크기 (base64 약 4.5MB). 이보다 큰 장은 WebP 95%로 보내
+// 여러 장이 메일 1통에 들어가게 함 (WebP를 못 만드는 브라우저는 위 메일 상한까지 PNG)
+const STICKER_SHEET_PNG_MAX_BASE64 = 6_000_000;
+const STICKER_PREVIEW_MAX_BYTES = 120_000;
 const STICKER_EXPORT_DPI_STEPS = [300, 240, 200, 150, 120, 100, 72, 50];
-const STICKER_EXPORT_MAX_PIXELS = 16_000_000;
+// A3 300dpi(약 1,740만 픽셀)까지 허용. 이보다 큰 캔버스를 못 만드는 브라우저(아이폰 Safari 등)는
+// renderSheetImage()에서 실패를 잡아 다음 해상도로 넘어감
+const STICKER_EXPORT_MAX_PIXELS = 18_000_000;
+// PNG가 용량을 넘을 때 같은 해상도에서 시도할 WebP 화질 (0.9 밑으로는 낮추지 않고 해상도를 낮춤)
+const STICKER_EXPORT_WEBP_QUALITIES = [0.95, 0.92, 0.9];

@@ -163,6 +163,7 @@ function redrawEditor() {
     guides: true,
     guideLabel: true,
     highlightOutOfSafe: true,
+    gaps: !stickerState.locked,
     selection: !stickerState.locked,
   });
 }
@@ -306,7 +307,7 @@ function getAddWidthMm() {
 }
 
 // 안전선 안에서 기존 스티커와 겹치지 않는 첫 위치 (위→아래, 왼→오른쪽)
-function findFreeSpot(w, h, gap = 2) {
+function findFreeSpot(w, h, gap = STICKER_MIN_GAP_MM) {
   const safe = getSafeRect();
   const boxes = stickerState.objects.map(getObjectBounds);
   const step = 2;
@@ -777,9 +778,20 @@ function countOtherStickers(template) {
   return stickerState.objects.filter((o) => !ids.has(o.sourceId)).length;
 }
 
+// 자동 배치 여백 - 스티커끼리 최소 간격(1cm)보다 작게는 배치하지 않음
 function readFillGap() {
   const gapCm = parseFloat(fillGapEl?.value);
-  return Number.isFinite(gapCm) && gapCm >= 0 ? gapCm * 10 : STICKER_DEFAULT_GAP_MM;
+  const gap = Number.isFinite(gapCm) && gapCm >= 0 ? gapCm * 10 : STICKER_DEFAULT_GAP_MM;
+  return Math.max(STICKER_MIN_GAP_MM, gap);
+}
+
+// 여백 칸을 벗어날 때 1cm보다 작으면 1cm로 되돌리고 안내
+function enforceFillGapMin() {
+  if (!fillGapEl) return;
+  const gapCm = parseFloat(fillGapEl.value);
+  if (Number.isFinite(gapCm) && gapCm * 10 >= STICKER_MIN_GAP_MM) return;
+  fillGapEl.value = mmToCmText(STICKER_MIN_GAP_MM);
+  showToast(`스티커 사이 여백은 최소 ${mmToCmText(STICKER_MIN_GAP_MM)}cm예요.`, "warn", 2400);
 }
 
 // 세트 세로/가로 비율 (스티커 1개면 원본 이미지 비율)
@@ -1294,6 +1306,12 @@ function onCanvasPointerMove(e) {
 
   markDragChanged();
 
+  // 끌고 있는 스티커 주변 간격 표시
+  if (!stickerState.gapFocusIds) {
+    const ids = dragState.mode === "moveGroup" ? dragState.items.map((it) => it.obj.id) : [obj?.id].filter(Boolean);
+    stickerState.gapFocusIds = new Set(ids);
+  }
+
   if (dragState.mode === "moveGroup") {
     const dx = p.x - dragState.start.x;
     const dy = p.y - dragState.start.y;
@@ -1367,14 +1385,64 @@ function onCanvasPointerUp(e) {
   }
 
   if (dragState?.mode === "marquee") finishMarquee();
-  else if (dragState) refreshEditor();
+  else if (dragState) {
+    warnIfTooClose(stickerState.gapFocusIds);
+    refreshEditor();
+  }
   dragState = null;
+  if (outsideMarqueePointerId === e.pointerId) outsideMarqueePointerId = null;
+  if (stickerState.gapFocusIds) {
+    stickerState.gapFocusIds = null;
+    redrawEditor();
+  }
 
   // 모바일: 캔버스 작업을 시작하면 도구 패널을 접어서 캔버스를 넓게
   if (mobileMq.matches && isToolPanelCollapsible() && !toolDockEl?.classList.contains("is-collapsed")) {
     setToolPanelCollapsed(true);
     requestAnimationFrame(revealCanvasBelowDock);
   }
+}
+
+// 끌어서 놓은 스티커가 다른 스티커와 1cm보다 가까우면 안내 (표시는 빨간 점선으로 계속 남음)
+function warnIfTooClose(ids) {
+  if (!ids?.size) return;
+  const close = getTooCloseObjectIds();
+  if ([...ids].some((id) => close.has(id))) {
+    showToast(`스티커 사이는 ${mmToCmText(STICKER_MIN_GAP_MM)}cm 이상 띄워주세요. 빨간 점선 스티커는 시안 확정이 안 돼요.`, "warn", 2600);
+  }
+}
+
+/* =========================================================
+ * 캔버스 바깥(편집 영역 빈 곳)에서 마우스로 끌어도 영역 선택 (PC 전용)
+ * - 모바일(터치)은 바깥을 끌면 지금처럼 화면 스크롤
+ * - 버튼 / 입력칸 / 도구 패널 / 상단 바에서는 동작하지 않음
+========================================================= */
+let outsideMarqueePointerId = null;
+
+function onOutsidePointerDown(e) {
+  if (e.pointerType !== "mouse" || e.button !== 0) return;
+  if (stickerState.locked || currentStep !== "editor") return;
+  if (e.target === stickerCanvas) return;
+  if (!e.target.closest?.(".stkEditorCard")) return;
+  if (e.target.closest("button, input, select, textarea, label, a, [role='tab'], .stkToolCol, .stkPill, .stkCmykChip")) return;
+
+  e.preventDefault();
+  const p = eventToMm(e);
+  activePointers.set(e.pointerId, p);
+  outsideMarqueePointerId = e.pointerId;
+  endInputHistory();
+  clearSelection();
+  dragState = { mode: "marquee", start: p };
+  refreshEditor();
+  redrawEditor();
+}
+
+function onOutsidePointerMove(e) {
+  if (e.pointerId === outsideMarqueePointerId) onCanvasPointerMove(e);
+}
+
+function onOutsidePointerUp(e) {
+  if (e.pointerId === outsideMarqueePointerId) onCanvasPointerUp(e);
 }
 
 function onEditorKeyDown(e) {
@@ -1671,6 +1739,11 @@ function bindEditorEvents() {
   stickerCanvas?.addEventListener("pointermove", onCanvasPointerMove);
   stickerCanvas?.addEventListener("pointerup", onCanvasPointerUp);
   stickerCanvas?.addEventListener("pointercancel", onCanvasPointerUp);
+  document.addEventListener("pointerdown", onOutsidePointerDown);
+  window.addEventListener("pointermove", onOutsidePointerMove);
+  window.addEventListener("pointerup", onOutsidePointerUp);
+  window.addEventListener("pointercancel", onOutsidePointerUp);
+  fillGapEl?.addEventListener("blur", enforceFillGapMin);
   document.addEventListener("keydown", onEditorKeyDown);
 
   byId("askModalOk")?.addEventListener("click", () => closeAskModal(true));

@@ -51,6 +51,9 @@ const STICKER_SAFE_MARGIN_MM = 10;
 const STICKER_DEFAULT_SIZE_MM = 50;
 const STICKER_MIN_SIZE_MM = 5;
 const STICKER_DEFAULT_GAP_MM = 10;
+// 스티커끼리 최소 간격 (제작상 필수) - 이보다 가까우면 빨간 표시 + 시안 확정 불가
+// 자동 배치 여백도 이보다 작게 입력할 수 없음
+const STICKER_MIN_GAP_MM = 10;
 
 /* =========================================================
  * 업로드 제한

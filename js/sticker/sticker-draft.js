@@ -175,6 +175,8 @@ async function restoreDraftSource(db, draftId, saved) {
   }
 
   if (saved.kind === "text" && saved.text) {
+    const migratedColor = STICKER_TEXT_COLOR_MIGRATION[String(saved.text.color).toLowerCase()];
+    if (migratedColor) saved = { ...saved, text: { ...saved.text, color: migratedColor } };
     const font = getTextFont(saved.text.fontId);
     try {
       await document.fonts?.load?.(getFontCss(font), saved.text.value || "A");

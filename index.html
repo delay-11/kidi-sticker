@@ -138,7 +138,7 @@
                                 <label class="stkModeOption">
                                     <input name="designMode" type="radio" value="each" />
                                     <span class="stkRadioDot" aria-hidden="true"></span>
-                                    <span class="stkModeText"><b>전체 다른 시안</b><small>장마다 따로 만들어요. 위쪽 탭으로 장을 바꿔가며 편집해요.</small></span>
+                                    <span class="stkModeText"><b>전체 다른 시안</b><small>장마다 따로 만들어요. 위쪽 번호로 장을 바꿔가며 편집해요.</small></span>
                                 </label>
                             </div>
                             <p class="stkMuted" hidden id="designModeNote"></p>
@@ -157,6 +157,7 @@
                         type="button">이전</button>
                     <div class="stepTitleBlock">
                         <h2 class="h5 fw-bold mb-1">시안 제작</h2>
+                        <span class="stkSheetCount" data-sheet-count hidden></span>
                         <p class="text-muted small" id="editorGuide">스티커를 cm 단위로 크기를 정해 용지 안전선 안에 배치해 주세요.</p>
                     </div>
                     <button class="confirmBtn miniStepBtn btn btn-warning fw-bold w-100" id="btnGoConfirm"
@@ -183,10 +184,10 @@
                                     <div aria-label="편집할 시안" class="stkSheetTabs" id="sheetTabs" role="tablist"></div>
                                 </div>
                                 <span class="stkTag" id="paperTag">용지</span><b id="paperText">-</b>
-                                <span class="stkSheetCount" hidden id="sheetCount"></span>
+                                <span class="stkSheetCount" data-sheet-count hidden id="sheetCount"></span>
                                 <div class="stkPillActions">
-                                    <button class="stkPillBtn" disabled id="undoBtn" title="뒤로가기 (Ctrl+Z)" type="button">
-                                        <span aria-hidden="true">↶</span> 뒤로가기
+                                    <button aria-label="뒤로가기" class="stkPillBtn" disabled id="undoBtn" title="뒤로가기 (Ctrl+Z)" type="button">
+                                        <span aria-hidden="true">↶</span> <span class="stkUndoText">뒤로가기</span>
                                     </button>
                                     <button class="stkPillBtn stkPillBtnDanger" disabled id="resetBtn" type="button">초기화</button>
                                 </div>
@@ -198,9 +199,9 @@
                         </div>
 
                         <div class="stkToolCol">
-                            <!-- 도구 탭 + 패널 (모바일에서는 캔버스 위로 올라가 상단 고정) -->
+                            <!-- 도구 탭 + 패널 (모바일에서는 화면 아래에 고정) -->
                             <div class="stkToolDock" id="toolDock">
-                                <!-- 선택한 스티커 크기 (모바일에서는 탭 아래 한 줄로 간단히 고정) -->
+                                <!-- 선택한 스티커 크기 (모바일에서는 선택했을 때만 도구 탭 위에 표시) -->
                                 <div class="stkPanel stkSelPanel" hidden id="selPanel">
                                     <div class="stkPanelHead">
                                         <b id="selTitle">선택한 스티커</b>
@@ -246,10 +247,10 @@
                                 </div>
 
                                 <div aria-label="시안 제작 도구" class="stkTabRow" role="tablist">
-                                    <button class="stkTab is-active" data-tool-target="toolUpload" type="button">이미지</button>
-                                    <button class="stkTab" data-tool-target="toolLibrary" type="button">스티커</button>
-                                    <button class="stkTab" data-tool-target="toolText" type="button">텍스트</button>
-                                    <button class="stkTab" data-tool-target="toolFill" type="button">자동 배치</button>
+                                    <button class="stkTab is-active" data-tool-target="toolUpload" type="button"><svg aria-hidden="true" class="stkTabIcon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><rect height="16" rx="3" width="18" x="3" y="4" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="M4 18l5.5-5.5 4 4 2.5-2.5 4 4" /></svg>이미지</button>
+                                    <button class="stkTab" data-tool-target="toolLibrary" type="button"><svg aria-hidden="true" class="stkTabIcon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2M9 9.5v.01M15 9.5v.01" /></svg>스티커</button>
+                                    <button class="stkTab" data-tool-target="toolText" type="button"><svg aria-hidden="true" class="stkTabIcon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9.5 19h5" /></svg>텍스트</button>
+                                    <button class="stkTab" data-tool-target="toolFill" type="button"><svg aria-hidden="true" class="stkTabIcon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><rect height="7" rx="1.5" width="7" x="4" y="4" /><rect height="7" rx="1.5" width="7" x="13" y="4" /><rect height="7" rx="1.5" width="7" x="4" y="13" /><rect height="7" rx="1.5" width="7" x="13" y="13" /></svg>자동 배치</button>
                                 </div>
 
                                 <!-- 이미지 업로드 -->

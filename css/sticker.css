@@ -1255,7 +1255,7 @@ body.isStickerLocked #stickerCanvas {
     }
 }
 
-/* 모바일: 도구 탭 + 패널을 캔버스 위로 올리고 스크롤해도 상단에 고정 */
+/* 모바일: 위 = 시안 번호, 가운데 = 용지, 아래 = 도구 (화면 아래에 고정) */
 @media (max-width: 768px) {
     .stkToolCol {
         display: contents;
@@ -1283,20 +1283,24 @@ body.isStickerLocked #stickerCanvas {
 
     .stkToolDock {
         position: sticky;
-        top: 56px;
+        bottom: 0;
         z-index: 30;
-        order: -1;
         gap: 8px;
-        padding: 8px 0;
+        margin: 0 -12px;
+        padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+        border-top: 1px solid var(--line);
         background: var(--paper);
-        box-shadow: 0 8px 12px -10px color-mix(in srgb, var(--shadow-ink) 25%, transparent);
+        box-shadow: 0 -8px 16px -12px color-mix(in srgb, var(--shadow-ink) 30%, transparent);
     }
 
     /* 패널 안 스크롤이 끝까지 가면 페이지가 이어서 스크롤되도록 둠
        (overscroll-behavior: contain을 쓰면 패널 위를 끌어도 페이지가 안 움직임) */
     .stkToolDock .stkToolPanel {
-        max-height: 30vh;
+        max-height: 38vh;
         overflow-y: auto;
+        padding: 0;
+        border: 0;
+        background: none;
     }
 
     /* 이미지 / 스티커 / 텍스트 패널 접기 (자동 배치는 항상 펼침) */
@@ -1306,25 +1310,73 @@ body.isStickerLocked #stickerCanvas {
 
     .kidikidiBootstrap .stkPanelToggle {
         display: block;
-        width: 100%;
-        min-height: 30px;
-        padding: 4px 0;
-        border: 1px dashed var(--line);
-        border-radius: 10px;
-        background: var(--surface-2);
+        order: -1;
+        justify-self: end;
+        width: auto;
+        min-height: 28px;
+        padding: 2px 8px;
+        border: 0;
+        background: none;
         color: var(--muted);
         font-size: 12px;
         font-weight: 700;
         cursor: pointer;
     }
 
+    /* 도구 탭: 아이콘 + 이름, 항상 맨 아래 */
+    .stkToolDock .stkTabRow {
+        order: 5;
+        flex-wrap: nowrap;
+        gap: 0;
+    }
+
+    .kidikidiBootstrap .stkToolDock .stkTab,
+    .kidikidiBootstrap .stkToolDock.is-collapsed .stkTab.is-active {
+        display: grid;
+        flex: 1 1 0;
+        justify-items: center;
+        gap: 2px;
+        min-height: 48px;
+        padding: 4px 0;
+        border: 0;
+        border-radius: 12px;
+        background: none;
+        color: var(--txt);
+        font-size: 12px;
+    }
+
+    .kidikidiBootstrap .stkToolDock .stkTab.is-active {
+        background: var(--acc-tint);
+        color: var(--acc-deep);
+    }
+
+    .stkTabIcon {
+        display: block;
+        width: 22px;
+        height: 22px;
+    }
+
+    /* 이미지: 큰 업로드 버튼 하나 + 짧은 안내 */
+    .stkToolDock #uploadGuide {
+        display: none;
+    }
+
+    .stkToolDock .stkUploadRow {
+        display: grid;
+        justify-items: center;
+    }
+
+    .kidikidiBootstrap .stkToolDock #fileBtn {
+        width: 100%;
+        min-height: 48px;
+    }
+
     .stkPanelToggle[hidden] {
         display: none !important;
     }
 
-    /* 용지 / 뒤로가기 / 초기화 줄 - 선택한 스티커 줄 아래에 한 줄로 고정 */
-    .stkToolDock .stkPill {
-        order: 2;
+    /* 시안 번호(또는 용지 이름) / 뒤로가기 / 초기화 - 용지 위에 한 줄로 */
+    .stkCanvasCol .stkPill {
         min-width: 0;
         flex-wrap: nowrap;
         padding: 6px 8px;
@@ -1332,19 +1384,19 @@ body.isStickerLocked #stickerCanvas {
         white-space: nowrap;
     }
 
-    .stkToolDock .stkPillActions {
+    .stkCanvasCol .stkPillActions {
         flex: 0 0 auto;
         gap: 6px;
     }
 
     /* 좁은 화면에서는 용지 이름이 말줄임으로 줄어들고 버튼은 그대로 */
-    .stkToolDock .stkPill #paperText {
+    .stkCanvasCol .stkPill #paperText {
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
     }
 
-    .kidikidiBootstrap .stkToolDock .stkPillBtn {
+    .kidikidiBootstrap .stkCanvasCol .stkPillBtn {
         min-height: 32px;
         padding: 4px 12px;
         font-size: 12px;
@@ -1373,18 +1425,12 @@ body.isStickerLocked #stickerCanvas {
         padding: 6px;
     }
 
-    /* 선택한 스티커: 제목 없이 한 줄로 탭 패널 아래에 고정
-       - 선택이 없어도 자리를 유지(비활성)해서, 스티커를 누를 때 캔버스가 밀리지 않게 */
-    .stkToolDock .stkSelPanel.stkSelPanel[hidden],
-    .stkToolDock .stkSelPanel .stkSelBody[hidden] {
-        display: flex !important;
-    }
-
+    /* 선택한 스티커: 선택했을 때만 도구 탭 바로 위에 한 줄로 */
     .stkToolDock .stkSelPanel {
-        order: 1;
-        display: flex;
-        padding: 6px 8px;
-        border-radius: 12px;
+        order: 4;
+        padding: 0;
+        border: 0;
+        background: none;
     }
 
     .stkToolDock .stkSelPanel .stkPanelHead,
@@ -1392,7 +1438,7 @@ body.isStickerLocked #stickerCanvas {
         display: none;
     }
 
-    .stkToolDock .stkSelBody {
+    .stkToolDock .stkSelBody:not([hidden]) {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
@@ -1511,10 +1557,6 @@ body.isStickerLocked #stickerCanvas {
         font-size: 16px;
     }
 
-    .stkCanvasWrap {
-        padding: 8px 0;
-    }
-
     /* 모바일: 주문번호 / 용지 / 배치한 스티커를 미리보기 위에 한 줄로 */
     .stkConfirmInfo {
         order: -1;
@@ -1577,15 +1619,9 @@ body.isStickerLocked #stickerCanvas {
         gap: 8px;
     }
 
-    /* 장 전환 탭이 있으면 위 고정 줄을 두 줄로 */
-    .stkToolDock .stkPill:has(.stkSheetBar:not([hidden])) {
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr) auto;
-        align-items: center;
-    }
-
-    .stkToolDock .stkPill .stkSheetBar {
-        grid-column: 1 / -1;
+    /* 시안 번호가 있으면: 번호 줄 옆에 버튼 */
+    .stkCanvasCol .stkPill .stkSheetBar {
+        flex: 1 1 0;
     }
 }
 
@@ -1675,7 +1711,6 @@ body.kidikidiBootstrap[data-step="info"] .stepIntroCard {
     }
 }
 
-/* 모바일: 꽉 채우기 / 전체 보이게는 크기 칸 아래 줄에 따로 */
 @media (max-width: 640px) {
     .stkPackBadge {
         margin-left: 0;
@@ -1696,17 +1731,17 @@ body.kidikidiBootstrap[data-step="info"] .stepIntroCard {
 }
 
 @media (max-width: 768px) {
-    .stkSelPanel .stkSelBody:has(#selFitRow:not([hidden])) {
-        flex-wrap: wrap;
+    /* 포토마그넷 / 포토카드: 크기는 손으로 조절하므로 버튼 4개만 한 줄로 */
+    .stkToolDock .stkSelBody:has(#selFitRow:not([hidden])) .stkSelSize {
+        display: none;
     }
 
-    .stkSelPanel #selFitRow {
-        order: 1;
-        flex: 1 0 100%;
+    .stkToolDock .stkSelBody:has(#selFitRow:not([hidden])) .stkBtnRow {
+        flex: 1 1 auto;
     }
 
-    .kidikidiBootstrap .stkSelPanel #selFitRow .btn {
-        flex: 1 1 0;
+    .stkToolDock .stkSelBody:has(#selFitRow:not([hidden])) .btn {
+        flex: 1 1 auto;
     }
 }
 
@@ -1753,15 +1788,93 @@ body.kidikidiBootstrap[data-step="info"] .stepIntroCard {
         height: 36px;
     }
 
-    /* 상품 이름은 번호 줄에 나오므로 그 자리에 완료 개수를 표시 */
-    .stkToolDock .stkPill:has(.stkSheetBar:not([hidden])) #paperTag,
-    .stkToolDock .stkPill:has(.stkSheetBar:not([hidden])) #paperText {
+    /* 상품 이름은 번호 줄에, 완료 개수는 제목 아래에 나오므로 숨김 */
+    .stkCanvasCol .stkPill:has(.stkSheetBar:not([hidden])) #paperTag,
+    .stkCanvasCol .stkPill:has(.stkSheetBar:not([hidden])) #paperText,
+    .stkCanvasCol .stkPill #sheetCount,
+    .stkUndoText {
         display: none;
     }
 
-    .stkToolDock .stkPill:has(.stkSheetBar:not([hidden])) .stkPillActions {
-        grid-column: 2 / -1;
-        justify-self: end;
+    /* 시안 제작 / 확정 단계: 로고와 주문 줄을 숨겨서 내 시안이 바로 보이게 */
+    body:not([data-step="info"]) .siteHeader,
+    body:not([data-step="info"]) .orderBar {
+        display: none;
+    }
+
+    /* 안내 메시지가 버튼 / 번호 / 도구를 가리지 않게 용지 위쪽에 */
+    body[data-step="editor"] .toastStack {
+        top: 206px;
+        bottom: auto;
+    }
+
+    .kidikidiBootstrap[data-step]:not([data-step="info"]) .bootstrapWrap {
+        padding-top: 0;
+    }
+
+    .kidikidiBootstrap .stkEditorCard {
+        padding: 10px 12px 0 !important;
+        border: 0;
+        background: var(--paper);
+    }
+
+    body[data-step="editor"] .stepPageHeader {
+        margin-bottom: 4px;
+    }
+
+    .stkEditorWrap {
+        gap: 10px;
+    }
+
+    /* 번호 줄: 테두리를 없애 번호가 더 많이 보이게 */
+    .stkCanvasCol .stkPill {
+        gap: 8px;
+        padding: 0;
+        border: 0;
+        background: none;
+    }
+
+    .stkSheetName {
+        padding-left: 0;
+        background: var(--paper);
+    }
+
+    .kidikidiBootstrap .stkCanvasCol .stkPillBtn {
+        min-height: 36px;
+        padding: 4px 9px;
+    }
+
+    #undoBtn > span:first-child {
+        font-size: 17px;
+        line-height: 1;
+    }
+
+    /* CMYK 안내: 시안을 가리지 않게 용지 아래에 글자로 */
+    .stkCanvasWrap {
+        padding: 8px 0 26px;
+    }
+
+    .stkCmykChip {
+        top: auto;
+        right: 0;
+        bottom: 5px;
+        left: 0;
+        padding: 0;
+        background: none;
+        color: var(--muted);
+        text-align: center;
+    }
+
+    .stkToolDock #toolLibrary > .stkMuted {
+        display: none;
+    }
+
+    .stkToolDock .stkUploadRow {
+        justify-items: stretch;
+    }
+
+    .stkToolDock .stkUploadRow .stkHelpLine {
+        justify-content: center;
     }
 
     /* 맨 위 주문 상품 줄: 낱말 중간에서 줄이 바뀌지 않게 */
@@ -1769,5 +1882,13 @@ body.kidikidiBootstrap[data-step="info"] .stepIntroCard {
         font-size: 12px;
         text-align: left;
         word-break: keep-all;
+    }
+}
+
+/* 제목 아래 완료 개수는 모바일에서만 (PC는 시안 번호 아래 줄에 표시) */
+@media (min-width: 769px) {
+    .stepTitleBlock .stkSheetCount,
+    .stkTabIcon {
+        display: none;
     }
 }

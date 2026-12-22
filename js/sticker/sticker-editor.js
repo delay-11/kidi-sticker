@@ -77,7 +77,7 @@ function resizeEditorCanvas() {
   // (화면 표시만 커지고, 실제 크기 / 시안 파일은 용지 사이즈 그대로)
   let maxH = Math.max(320, Math.min(window.innerHeight * 0.74, 980));
 
-  // 모바일: 상단 고정 영역(단계 바 + 접힌 도구 영역) 아래에 용지 전체가 한 화면에 들어오게
+  // 모바일: 아래 도구 영역 위에 용지 전체가 한 화면에 들어오게
   if (mobileMq.matches) {
     maxH = Math.max(240, window.innerHeight - getMobileReservedHeight());
   }
@@ -97,34 +97,18 @@ function resizeEditorCanvas() {
   redrawEditor();
 }
 
+// 용지 위쪽(단계 / 제목 / 번호 줄) + 아래쪽(도구 탭 + 선택한 스티커 줄) 높이
 function getMobileReservedHeight() {
-  const stepBarH = 56;
-  const dockH =
-    (canvasPillEl?.offsetHeight || 0) +
-    (toolTabRowEl?.offsetHeight || 0) +
-    (selPanelEl?.offsetHeight || 0) +
-    (toolToggleBtn?.offsetHeight || 0) +
-    8 * 3 + // 도구 영역 안 간격
-    8 * 2; // 도구 영역 위아래 여백
-  const canvasPad = 8 * 2 + 8;
-  return stepBarH + dockH + canvasPad;
+  const top = canvasWrapEl.getBoundingClientRect().top + window.scrollY;
+  const canvasPad = 8 + 26; // 용지 위 / 아래 여백 (아래는 CMYK 안내 자리)
+  const selRowH = 50;
+  return top + canvasPad + (toolTabRowEl?.offsetHeight || 0) + 16 + selRowH;
 }
 
 /* =========================================================
- * 모바일 도구 영역
- * - 용지 / 뒤로가기 / 초기화 줄을 상단 고정 도구 영역 안(선택한 스티커 줄 아래)으로 옮겨서 항상 보이게
- * - 이미지 / 스티커 / 텍스트 패널은 접기 버튼으로 접었다 폈다 (캔버스를 만져도 자동으로 접힘)
+ * 모바일 도구 영역 (화면 아래에 고정)
+ * - 탭을 누르면 패널이 위로 열리고, 다시 누르거나 캔버스를 만지면 접힘
 ========================================================= */
-function placeCanvasPill() {
-  if (!canvasPillEl || !canvasColEl || !toolDockEl) return;
-  if (mobileMq.matches) {
-    if (canvasPillEl.parentElement !== toolDockEl) toolDockEl.prepend(canvasPillEl);
-  } else if (canvasPillEl.parentElement !== canvasColEl) {
-    canvasColEl.prepend(canvasPillEl);
-    setToolPanelCollapsed(false);
-  }
-}
-
 function getActiveToolId() {
   return toolPanelEls.find((panel) => panel.classList.contains("is-active"))?.id || "";
 }
@@ -134,24 +118,25 @@ function isToolPanelCollapsible() {
 }
 
 function setToolPanelCollapsed(collapsed) {
+  const wasCollapsed = !!toolDockEl?.classList.contains("is-collapsed");
   toolDockEl?.classList.toggle("is-collapsed", !!collapsed);
+  // 모바일: 접으면 맨 위로 - 시안 번호와 용지 전체가 한 화면에 다시 보임
+  if (collapsed && !wasCollapsed && mobileMq.matches) window.scrollTo({ top: 0, behavior: "smooth" });
   syncToolToggle();
 }
 
 function syncToolToggle() {
   if (!toolToggleBtn) return;
   const collapsed = !!toolDockEl?.classList.contains("is-collapsed");
-  toolToggleBtn.hidden = !isToolPanelCollapsible();
-  toolToggleBtn.textContent = collapsed ? "펼치기 ▼" : "접기 ▲";
+  toolToggleBtn.hidden = collapsed || !isToolPanelCollapsible();
+  toolToggleBtn.textContent = "접기 ▼";
   toolToggleBtn.setAttribute("aria-expanded", String(!collapsed));
 }
 
-// 캔버스 윗부분이 고정 도구 영역 밑에 가려져 있으면, 도구 영역 바로 아래로 맞춰서 용지 전체가 보이게
-function revealCanvasBelowDock() {
-  if (!canvasWrapEl || !toolDockEl) return;
-  const dockBottom = toolDockEl.getBoundingClientRect().bottom;
-  const wrapTop = canvasWrapEl.getBoundingClientRect().top;
-  if (wrapTop < dockBottom) window.scrollBy(0, wrapTop - dockBottom);
+// 모바일: 도구 패널이 용지를 많이 가리지 않게, 용지를 고정된 제목 줄 바로 아래로 맞춤
+function revealCanvas() {
+  if (!canvasWrapEl || !mobileMq.matches) return;
+  window.scrollBy(0, canvasWrapEl.getBoundingClientRect().top - 56);
 }
 
 function redrawEditor() {
@@ -523,6 +508,9 @@ async function handleUploadFiles(files) {
       showToast(`${file.name}: 이미지를 불러오지 못했어요.`, "error", 2600);
     }
   }
+
+  // 모바일: 올린 뒤에는 도구 패널을 접어서 시안 전체가 보이게
+  if (mobileMq.matches && stickerState.objects.length) setToolPanelCollapsed(true);
 }
 
 /* =========================================================
@@ -1554,7 +1542,6 @@ function onCanvasPointerUp(e) {
   // 모바일: 캔버스 작업을 시작하면 도구 패널을 접어서 캔버스를 넓게
   if (mobileMq.matches && isToolPanelCollapsible() && !toolDockEl?.classList.contains("is-collapsed")) {
     setToolPanelCollapsed(true);
-    requestAnimationFrame(revealCanvasBelowDock);
   }
 }
 
@@ -1706,13 +1693,13 @@ function onSheetsChanged() {
 ========================================================= */
 const sheetBarEl = byId("sheetBar");
 const sheetTabsEl = byId("sheetTabs");
-const sheetCountEl = byId("sheetCount");
+const sheetCountEls = [...document.querySelectorAll("[data-sheet-count]")]; // 목록 옆(PC) / 제목 아래(모바일)
 
 function renderSheetTabs() {
   const sheets = stickerState.sheets;
   const show = sheets.length > 1;
   if (sheetBarEl) sheetBarEl.hidden = !show;
-  if (sheetCountEl) sheetCountEl.hidden = !show;
+  sheetCountEls.forEach((el) => (el.hidden = !show));
   if (!show || !sheetTabsEl) return;
 
   commitCurrentSheet();
@@ -1722,7 +1709,8 @@ function renderSheetTabs() {
       return `<div class="stkSheetGroup" role="presentation"><b class="stkSheetName">${escapeHtml(getPaper(key).name)}</b>${tabs}</div>`;
     })
     .join("");
-  if (sheetCountEl) sheetCountEl.textContent = `완료 ${sheets.filter(sheetHasStickers).length}/${sheets.length}`;
+  const countText = `완료 ${sheets.filter(sheetHasStickers).length}/${sheets.length}`;
+  sheetCountEls.forEach((el) => (el.textContent = countText));
   scrollToActiveSheetTab();
 }
 
@@ -1815,6 +1803,7 @@ function bindEditorEvents() {
       }
       setToolPanelCollapsed(false);
       setActiveToolTab(tab.dataset.toolTarget);
+      requestAnimationFrame(revealCanvas);
     });
   });
 
@@ -1822,10 +1811,9 @@ function bindEditorEvents() {
     setToolPanelCollapsed(!toolDockEl?.classList.contains("is-collapsed"));
   });
 
-  placeCanvasPill();
   syncToolToggle();
   mobileMq.addEventListener?.("change", () => {
-    placeCanvasPill();
+    if (!mobileMq.matches) setToolPanelCollapsed(false);
     if (currentStep === "editor") resizeEditorCanvas();
   });
 

@@ -367,7 +367,7 @@ function renderStickerSheet(targetCtx, pxPerMm, opts = {}) {
   targetCtx.restore();
 }
 
-// 상품에서 인쇄 안 되는 부분 (회색 빗금 + 안내 글씨)
+// 상품에서 인쇄 안 되는 부분 (회색 빗금)
 function drawCardFrame(targetCtx, pxPerMm, paper) {
   const view = getViewRect(paper);
   const x = view.x * pxPerMm;
@@ -391,19 +391,6 @@ function drawCardFrame(targetCtx, pxPerMm, paper) {
     targetCtx.lineTo(x + d + h, y);
   }
   targetCtx.stroke();
-
-  targetCtx.font = `700 ${3.4 * pxPerMm}px Pretendard, system-ui, sans-serif`;
-  targetCtx.textAlign = "center";
-  targetCtx.textBaseline = "middle";
-  targetCtx.lineJoin = "round";
-  targetCtx.lineWidth = 1.2 * pxPerMm;
-  targetCtx.strokeStyle = "#e3e5ea";
-  targetCtx.fillStyle = "#5b6170";
-  const bottomH = view.y + view.h - paper.h;
-  [view.y / 2, paper.h + bottomH / 2].forEach((cy) => {
-    targetCtx.strokeText("인쇄 안 되는 부분", x + w / 2, cy * pxPerMm);
-    targetCtx.fillText("인쇄 안 되는 부분", x + w / 2, cy * pxPerMm);
-  });
   targetCtx.restore();
 }
 

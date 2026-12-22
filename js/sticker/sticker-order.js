@@ -922,7 +922,7 @@ function setAllLocked(locked) {
     .querySelectorAll(".stickerPage input, .stickerPage textarea, .stickerPage .stkEditorCard button, .stkQtyBtn, #btnGoEditor, #btnGoEditorBottom, #btnGoConfirm, #btnConfirm")
     .forEach((el) => {
       // 주문번호 / 장 전환 탭은 잠긴 뒤에도 사용 (다른 주문 확인 / 접수한 시안 보기)
-      if (el === orderEl || el.closest("#sheetTabs")) return;
+      if (el === orderEl || el.closest("#sheetTabs, #sheetPicker")) return;
       el.disabled = stickerState.locked;
     });
 

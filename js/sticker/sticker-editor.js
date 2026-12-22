@@ -1707,6 +1707,8 @@ function onSheetsChanged() {
 const sheetBarEl = byId("sheetBar");
 const sheetTabsEl = byId("sheetTabs");
 const sheetCopyBtn = byId("sheetCopyBtn");
+const sheetPickerEl = byId("sheetPicker");
+const sheetSelectEl = byId("sheetSelect");
 
 function renderSheetTabs() {
   const sheets = stickerState.sheets;
@@ -1722,7 +1724,24 @@ function renderSheetTabs() {
       return `<button aria-selected="${on}" class="stkSheetTab${on ? " is-active" : ""}" data-sheet="${i}" role="tab" type="button">${getSheetTabText(sheet, i)}${done}</button>`;
     })
     .join("");
+  renderSheetPicker();
   syncSheetCopyBtn();
+}
+
+// 모바일에서 시안이 많을 때 쓰는 이전 / 목록 / 다음 (목록의 ✓는 배치한 시안)
+function renderSheetPicker() {
+  if (!sheetPickerEl || !sheetSelectEl) return;
+  const sheets = stickerState.sheets;
+  const index = stickerState.sheetIndex;
+
+  sheetBarEl.classList.toggle("is-many", sheets.length > STICKER_MOBILE_TAB_LIMIT);
+  sheetSelectEl.innerHTML = sheets
+    .map((sheet, i) => `<option value="${i}">${escapeHtml(getSheetLabel(i))}${sheetHasStickers(sheet) ? " ✓" : ""}</option>`)
+    .join("");
+  sheetSelectEl.value = String(index);
+  sheetPickerEl.querySelector('[data-sheet-step="-1"]').disabled = index <= 0;
+  sheetPickerEl.querySelector('[data-sheet-step="1"]').disabled = index >= sheets.length - 1;
+  byId("sheetCount").textContent = `완료 ${sheets.filter(sheetHasStickers).length}/${sheets.length}`;
 }
 
 function getSheetTabText(sheet, index) {
@@ -1831,6 +1850,11 @@ function bindEditorEvents() {
     const tab = e.target.closest("[data-sheet]");
     if (tab) switchSheet(Number(tab.dataset.sheet));
   });
+  sheetPickerEl?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-sheet-step]");
+    if (btn) switchSheet(stickerState.sheetIndex + Number(btn.dataset.sheetStep));
+  });
+  sheetSelectEl?.addEventListener("change", () => switchSheet(Number(sheetSelectEl.value)));
   sheetCopyBtn?.addEventListener("click", copySheetToOthers);
 
   renderLibraryCats();

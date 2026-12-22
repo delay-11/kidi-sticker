@@ -56,6 +56,8 @@ const STICKER_MAX_SHEETS = 9;
 // 마그넷 / 포토카드를 서로 다른 시안으로 만들 때 최대 개수 (합계 5세트)
 // 메일 1통 첨부 / 미리보기 상한(apps-script/Code.gs 30개) 안에 들어가는 값
 const STICKER_MAX_CARD_DESIGNS = 20;
+// 모바일에서 시안이 이보다 많으면 탭 대신 이전 / 목록 / 다음으로 표시
+const STICKER_MOBILE_TAB_LIMIT = 4;
 
 /* =========================================================
  * 스티커 크기 / 간격 기본값 (mm)

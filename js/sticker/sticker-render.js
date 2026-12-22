@@ -41,7 +41,7 @@ function getPaper(key = stickerState.paper) {
 
 function getSafeRect(key = stickerState.paper) {
   const paper = getPaper(key);
-  const m = STICKER_SAFE_MARGIN_MM;
+  const m = paper.safe;
   return { x: m, y: m, w: paper.w - m * 2, h: paper.h - m * 2 };
 }
 
@@ -52,7 +52,21 @@ function mmToCmText(mm, digits = 1) {
 function getPaperLabel(key = stickerState.paper) {
   if (!STICKER_PAPERS[key]) return "-";
   const paper = getPaper(key);
-  return `${key} (${mmToCmText(paper.w)} × ${mmToCmText(paper.h)}cm)`;
+  return `${paper.name} (${getPaperSizeText(paper)})`;
+}
+
+// 스티커 용지는 cm, 마그넷 / 포토카드는 mm로 표시
+function getPaperSizeText(paper) {
+  return paper.card ? `${paper.w} × ${paper.h}mm` : `${mmToCmText(paper.w)} × ${mmToCmText(paper.h)}cm`;
+}
+
+// 지금 편집 중인 상품의 크기 표시 단위 (mm: 1단위가 몇 mm인지)
+function getSizeUnit() {
+  return getPaper().card ? { name: "mm", mm: 1 } : { name: "cm", mm: 10 };
+}
+
+function mmToUnitText(mm) {
+  return (mm / getSizeUnit().mm).toFixed(1);
 }
 
 /* =========================================================
@@ -102,7 +116,15 @@ function isObjectInsideSafe(obj, key = stickerState.paper) {
   );
 }
 
+// 마그넷 / 포토카드는 가장자리까지 채우는 상품이라, 완전히 밖으로 나가 안 보이는 것만 찾음
 function getOutOfSafeObjects() {
+  const paper = getPaper();
+  if (paper.card) {
+    return stickerState.objects.filter((obj) => {
+      const b = getObjectBounds(obj);
+      return b.maxX <= 0 || b.maxY <= 0 || b.minX >= paper.w || b.minY >= paper.h;
+    });
+  }
   return stickerState.objects.filter((obj) => !isObjectInsideSafe(obj));
 }
 
@@ -233,6 +255,8 @@ function getGapPairs(objects = stickerState.objects, near = STICKER_MIN_GAP_MM, 
 }
 
 function getGapViolations(objects = stickerState.objects) {
+  // 마그넷 / 포토카드는 그림을 겹쳐서 꾸미므로 간격 제한 없음
+  if (getPaper().card) return [];
   return getGapPairs(objects, STICKER_MIN_GAP_MM);
 }
 
@@ -346,6 +370,13 @@ function drawSheetGuides(targetCtx, pxPerMm, opts = {}) {
   targetCtx.lineWidth = 1 * lw;
   targetCtx.strokeRect(0.5 * lw, 0.5 * lw, paper.w * pxPerMm - lw, paper.h * pxPerMm - lw);
 
+  // 사진이 꽉 찬 마그넷 / 포토카드에서도 보이게 흰 선을 밑에 깔아줌
+  if (paper.card) {
+    targetCtx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    targetCtx.lineWidth = 3 * lw;
+    targetCtx.strokeRect(safe.x * pxPerMm, safe.y * pxPerMm, safe.w * pxPerMm, safe.h * pxPerMm);
+  }
+
   targetCtx.strokeStyle = "#e5484d";
   targetCtx.lineWidth = 1.5 * lw;
   targetCtx.setLineDash([6 * lw, 4 * lw]);
@@ -364,7 +395,14 @@ function drawSheetGuides(targetCtx, pxPerMm, opts = {}) {
     targetCtx.fillStyle = "#e5484d";
     targetCtx.font = `600 ${fontPx}px Pretendard, system-ui, sans-serif`;
     targetCtx.textBaseline = "middle";
-    targetCtx.fillText("인쇄 안전선", safe.x * pxPerMm + 4 * lw, marginPx / 2);
+    const label = paper.card ? "글자·얼굴은 이 선 안쪽에" : "인쇄 안전선";
+    if (paper.card) {
+      targetCtx.strokeStyle = "#ffffff";
+      targetCtx.lineWidth = 3 * lw;
+      targetCtx.lineJoin = "round";
+      targetCtx.strokeText(label, safe.x * pxPerMm + 4 * lw, marginPx / 2);
+    }
+    targetCtx.fillText(label, safe.x * pxPerMm + 4 * lw, marginPx / 2);
   }
   targetCtx.restore();
 }
@@ -428,6 +466,7 @@ function drawGapLine(targetCtx, pxPerMm, pair, color, lw) {
 }
 
 function drawGapGuides(targetCtx, pxPerMm, opts = {}) {
+  if (getPaper().card) return;
   const lw = opts.lineScale || 1;
   const violations = getGapViolations();
   const tooClose = new Set();
@@ -583,7 +622,7 @@ function drawSelection(targetCtx, pxPerMm, opts = {}) {
 
   // 크기 라벨 (회전과 무관하게 항상 수평으로, 스티커 아래쪽에 표시)
   const b = getObjectBounds(obj);
-  const label = `${mmToCmText(obj.w)} × ${mmToCmText(obj.h)} cm`;
+  const label = `${mmToUnitText(obj.w)} × ${mmToUnitText(obj.h)} ${getSizeUnit().name}`;
   targetCtx.save();
   targetCtx.font = `700 ${12 * lw}px Pretendard, system-ui, sans-serif`;
   const tw = targetCtx.measureText(label).width;
@@ -594,6 +633,8 @@ function drawSelection(targetCtx, pxPerMm, opts = {}) {
   let lx = ((b.minX + b.maxX) / 2) * s - tw / 2 - padX;
   let ly = b.maxY * s + 8 * lw;
   if (ly + boxH > paperPxH) ly = b.minY * s - boxH - 8 * lw;
+  // 위아래 모두 자리가 없으면(꽉 채운 이미지) 아래쪽 안에 표시 - 위쪽 안내 문구와 겹치지 않게
+  if (ly < 0) ly = paperPxH;
   lx = clamp(lx, 2 * lw, paperPxW - tw - padX * 2 - 2 * lw);
   ly = clamp(ly, 2 * lw, paperPxH - boxH - 2 * lw);
 

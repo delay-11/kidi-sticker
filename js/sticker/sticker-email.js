@@ -169,11 +169,11 @@ async function renderSheetPreviewDataUrl(target) {
 async function buildStickerMailData(target, index = 0, total = 1) {
   const orderNo = getOrderNo() || "order";
   const paper = getPaper(target.paper);
-  const copies = getSheetCopies();
+  const copies = getSheetCopies(index);
 
   const sheet = await renderSheetImage(STICKER_MAIL_MAX_BASE64, target);
 
-  const part = total > 1 ? `_${index + 1}of${total}` : copies > 1 ? `_x${copies}` : "";
+  const part = `${total > 1 ? `_${index + 1}of${total}` : ""}${copies > 1 ? `_x${copies}` : ""}`;
   const file = {
     // WebP에는 PNG처럼 DPI 정보를 넣을 수 없어 파일명에 dpi를 적어 둠 (인쇄 배율 확인용)
     filename: `${safeFilePart(orderNo)}_UVDTF_${paper.key}${part}_${sheet.dpi}dpi.${sheet.format}`,
@@ -197,16 +197,18 @@ async function buildStickerMailData(target, index = 0, total = 1) {
   };
 }
 
-// 장 표시 (예: "2/3장 · A4", "A4 × 3장 (모두 같은 시안)")
+// 장 표시 (예: "2/3장 · A4", "A4 × 3장 (모두 같은 시안)", 카드 상품이 있으면 "2/5 · 마그넷 × 4개 (모두 같은 시안)")
 function getMailSheetLabel(data) {
-  if (data.total > 1) return `${data.index + 1}/${data.total}장 · ${data.paper.key}`;
-  if (data.copies > 1) return `${data.paper.key} × ${data.copies}장 (모두 같은 시안)`;
-  return data.paper.key;
+  const { name, key } = data.paper;
+  const item = data.copies > 1 ? `${name} × ${data.copies}${getPieceUnit(key)} (모두 같은 시안)` : name;
+  if (data.total > 1) return `${data.index + 1}/${data.total}${hasCardOrder() ? "" : "장"} · ${item}`;
+  return item;
 }
 
 // 메일의 용지 칸 (예: "A4 (21.0 × 29.7cm)", "A4 × 2장, A5 × 1장 (장마다 다른 시안)")
 function getMailPaperText(sheetData) {
   const first = sheetData[0];
+  if (hasCardOrder()) return `${getQtySummary()} - ${getDesignModeText()}`;
   if (first.total > 1) return `${getQtySummary()} (장마다 다른 시안)`;
   if (first.copies > 1) return `${getPaperLabel(first.paper.key)} × ${first.copies}장 (모두 같은 시안)`;
   return getPaperLabel(first.paper.key);
@@ -242,7 +244,7 @@ function buildCompanyMailHtml(sheetData, partItems, partIndex, partTotal) {
           <div style="font-weight:bold;margin-bottom:8px;">${esc(getMailSheetLabel(d))} · 스티커 ${esc(d.stickerCount)}개</div>
           ${image}
           <div style="font-size:13px;">${esc(d.file.filename)} (${formatMb(d.file.base64.length)})</div>
-          <div style="font-size:12px;color:#667085;">${s.format === "webp" ? "WebP" : "PNG"} · ${esc(mmToCmText(d.paper.w))}×${esc(mmToCmText(d.paper.h))}cm · ${esc(s.dpi)}dpi (${esc(s.w)}×${esc(s.h)}px) · 투명 배경</div>
+          <div style="font-size:12px;color:#667085;">${s.format === "webp" ? "WebP" : "PNG"} · ${esc(getPaperSizeText(d.paper))} · ${esc(s.dpi)}dpi (${esc(s.w)}×${esc(s.h)}px) · 투명 배경</div>
         </div>`;
     })
     .join("");
@@ -257,7 +259,7 @@ function buildCompanyMailHtml(sheetData, partItems, partIndex, partTotal) {
         ${row("이메일", safeTrim(emailEl?.value) || "-")}
         ${row("연락처", safeTrim(phoneEl?.value) || "-")}
         ${row("용지", getMailPaperText(sheetData))}
-        ${row("총 수량", `${getTotalQty()}장`)}
+        ${row("총 수량", getTotalQtyText())}
       </table>
       ${cards}
     </div>
@@ -328,7 +330,7 @@ function getCustomerFields(sheetData) {
     customerEmail: safeTrim(emailEl?.value),
     customerPhone: safeTrim(phoneEl?.value) || "-",
     paperText: getMailPaperText(sheetData),
-    totalQty: `${getTotalQty()}장`,
+    totalQty: getTotalQtyText(),
   };
 }
 

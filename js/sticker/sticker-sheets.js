@@ -5,52 +5,81 @@
  * - 지금 편집 중인 시안은 stickerState.paper / objects / fill 에 펼쳐두고,
  *   다른 장으로 바꿀 때 sheets에 되돌려 저장 (편집 / 렌더 코드는 그대로 현재 장 기준)
 ========================================================= */
-stickerState.order = { qty: Object.fromEntries(Object.keys(STICKER_PAPERS).map((k) => [k, 0])), mode: "same" };
+stickerState.order = {
+  qty: Object.fromEntries(Object.keys(STICKER_PAPERS).map((k) => [k, 0])),
+  // 시안 방식은 상품 묶음(스티커 / 마그넷 / 포토카드)마다 따로 고름
+  modes: Object.fromEntries(STICKER_GROUPS.map((g) => [g, "same"])),
+};
 stickerState.sheets = [];
 stickerState.sheetIndex = 0;
 
-function getTotalQty() {
-  return Object.values(stickerState.order.qty).reduce((a, b) => a + b, 0);
+function isCardPaper(key = stickerState.paper) {
+  return !!STICKER_PAPERS[key]?.card;
 }
 
-// 주문한 용지 목록 (A3 → A4 → A5 순서로 장 수만큼)
-function getOrderedPapers() {
-  return Object.keys(STICKER_PAPERS).flatMap((key) => Array(stickerState.order.qty[key] || 0).fill(key));
+function getGroupPapers(group) {
+  return Object.keys(STICKER_PAPERS).filter((key) => STICKER_PAPERS[key].group === group);
+}
+
+// 실제 제작 개수 (마그넷 / 포토카드는 1세트 = 4개)
+function getPieces(key, qty = stickerState.order.qty) {
+  return (Number(qty[key]) || 0) * STICKER_PAPERS[key].pack;
+}
+
+function getGroupPieces(group, qty = stickerState.order.qty) {
+  return getGroupPapers(group).reduce((sum, key) => sum + getPieces(key, qty), 0);
+}
+
+function getTotalQty() {
+  return STICKER_GROUPS.reduce((sum, g) => sum + getGroupPieces(g), 0);
 }
 
 function getPaperKinds() {
   return Object.keys(STICKER_PAPERS).filter((key) => stickerState.order.qty[key] > 0);
 }
 
-// 같은 시안을 여러 장에 쓸 수 있는지 (한 종류 용지로만 2장 이상)
-function canUseSameDesign() {
-  return getTotalQty() > 1 && getPaperKinds().length === 1;
+function hasCardOrder() {
+  return getPaperKinds().some(isCardPaper);
+}
+
+// 같은 시안을 여러 장에 쓸 수 있는지 (묶음 안에서 한 종류로만 2장 이상)
+function canUseSameDesign(group, qty = stickerState.order.qty) {
+  return getGroupPieces(group, qty) > 1 && getGroupPapers(group).filter((key) => qty[key] > 0).length === 1;
 }
 
 // 실제 시안 방식 - 1장이거나 용지가 섞여 있으면 장마다 따로
-function isSameDesign() {
-  return canUseSameDesign() && stickerState.order.mode === "same";
+function isSameDesign(group, qty = stickerState.order.qty, modes = stickerState.order.modes) {
+  return canUseSameDesign(group, qty) && modes[group] === "same";
 }
 
-// 편집할 시안 목록 (각 시안의 용지)
-function getDesignPapers() {
-  const papers = getOrderedPapers();
-  return isSameDesign() ? papers.slice(0, 1) : papers;
+// 편집할 시안 목록 - 각 시안의 상품과 인쇄 개수 [{ paper, copies }]
+function getDesigns() {
+  return STICKER_GROUPS.flatMap((group) => {
+    const kinds = getGroupPapers(group).filter((key) => getPieces(key) > 0);
+    if (isSameDesign(group)) return [{ paper: kinds[0], copies: getPieces(kinds[0]) }];
+    return kinds.flatMap((paper) => Array.from({ length: getPieces(paper) }, () => ({ paper, copies: 1 })));
+  });
 }
 
 // 시안 하나가 몇 장으로 인쇄되는지
-function getSheetCopies() {
-  return isSameDesign() ? getTotalQty() : 1;
+function getSheetCopies(index = stickerState.sheetIndex) {
+  return getDesigns()[index]?.copies || 1;
 }
 
 // 이 수량 / 시안 방식으로 주문할 수 있는지
-// - 한 종류 용지 2장 이상 + 같은 시안: 수량 제한 없음
-// - 그 외(장마다 다른 시안 / 용지 섞임): 최대 STICKER_MAX_SHEETS장
-function isOrderQtyAllowed(qty, mode) {
-  const counts = Object.values(qty).map((n) => Number(n) || 0);
-  const total = counts.reduce((a, b) => a + b, 0);
-  const same = total > 1 && counts.filter((n) => n > 0).length === 1 && mode === "same";
-  return same || total <= STICKER_MAX_SHEETS;
+// - 같은 시안: 수량 제한 없음
+// - 스티커 장마다 다른 시안(용지 섞임 포함): 최대 STICKER_MAX_SHEETS장
+// - 마그넷 / 포토카드 각각 다른 시안: 합쳐서 최대 STICKER_MAX_CARD_DESIGNS개
+function isOrderQtyAllowed(qty, modes) {
+  let cards = 0;
+  for (const group of STICKER_GROUPS) {
+    if (isSameDesign(group, qty, modes)) continue;
+    const pieces = getGroupPieces(group, qty);
+    if (group === "sticker") {
+      if (pieces > STICKER_MAX_SHEETS) return false;
+    } else cards += pieces;
+  }
+  return cards <= STICKER_MAX_CARD_DESIGNS;
 }
 
 function sheetHasStickers(sheet) {
@@ -117,18 +146,37 @@ function cloneSheet(sheet, paper = sheet.paper) {
   return copy;
 }
 
-// 새 용지 목록에 기존 시안을 맞춰 넣음
+// 새 시안 목록에 기존 시안을 맞춰 넣음 (상품 묶음끼리만 - 스티커 시안이 마그넷으로 넘어가지 않게)
 // - 같은 용지끼리 순서대로 이어받음 (A4를 한 장 줄여도 A5 시안은 그대로)
 // - 같은 시안 하나만 있던 경우는 용지가 바뀌어도 이어받음
-// - 같은 시안 → 장마다 다른 시안(spread): 그 시안을 모든 장에 복사해서 시작
-function planSheets(papers, spread) {
+// - 같은 시안 → 장마다 다른 시안: 그 시안을 모든 장에 복사해서 시작
+// - wasSame: 바꾸기 전에 같은 시안이던 묶음 목록
+function planSheets(wasSame) {
   const old = getAllSheets();
-  if (spread) {
-    return { sheets: papers.map((paper, i) => (i ? cloneSheet(old[0], paper) : (moveSheetToPaper(old[0], paper), old[0]))), lost: 0 };
-  }
+  const designs = getDesigns();
 
   // 수량을 모두 0으로 줄인 동안에는 시안을 그대로 보관 (다른 용지로 바꾸는 중일 수 있음)
-  if (!papers.length) return { sheets: old, lost: 0 };
+  if (!designs.length) return { sheets: old, lost: 0 };
+
+  const sheets = [];
+  let lost = 0;
+  STICKER_GROUPS.forEach((group) => {
+    const inGroup = (item) => STICKER_PAPERS[item.paper]?.group === group;
+    const result = planGroupSheets(
+      old.filter(inGroup),
+      designs.filter(inGroup).map((d) => d.paper),
+      wasSame.includes(group) && !isSameDesign(group),
+    );
+    sheets.push(...result.sheets);
+    lost += result.lost;
+  });
+  return { sheets, lost };
+}
+
+function planGroupSheets(old, papers, leftSame) {
+  if (leftSame && papers.length && old.length === 1 && sheetHasStickers(old[0])) {
+    return { sheets: papers.map((paper, i) => (i ? cloneSheet(old[0], paper) : (moveSheetToPaper(old[0], paper), old[0]))), lost: 0 };
+  }
 
   const pool = old.slice();
   const sheets = papers.map((paper) => {
@@ -153,23 +201,22 @@ function planSheets(papers, spread) {
   return { sheets, lost: pool.filter(sheetHasStickers).length };
 }
 
-function shouldSpread(wasSame) {
-  const old = getAllSheets();
-  return wasSame && !isSameDesign() && old.length === 1 && sheetHasStickers(old[0]);
+function getSameGroups() {
+  return STICKER_GROUPS.filter((g) => isSameDesign(g));
 }
 
 // 바꾸면 사라지는 시안 수 (스티커가 있는 시안만) - 지금 order 기준으로 계산만 함
 function countSheetsLost(wasSame) {
   const backup = getAllSheets().map((s) => ({ paper: s.paper, objects: s.objects, fill: s.fill }));
-  const { lost } = planSheets(getDesignPapers(), shouldSpread(wasSame));
+  const { lost } = planSheets(wasSame);
   // planSheets가 용지를 옮길 수 있어서 원래대로 되돌림
   stickerState.sheets.forEach((s, i) => Object.assign(s, backup[i]));
   return lost;
 }
 
-function rebuildSheets({ wasSame = false } = {}) {
+function rebuildSheets({ wasSame = [] } = {}) {
   const current = stickerState.sheets[stickerState.sheetIndex];
-  stickerState.sheets = planSheets(getDesignPapers(), shouldSpread(wasSame)).sheets;
+  stickerState.sheets = planSheets(wasSame).sheets;
   const keep = stickerState.sheets.indexOf(current);
   loadSheet(keep >= 0 ? keep : 0);
 }
@@ -177,16 +224,55 @@ function rebuildSheets({ wasSame = false } = {}) {
 /* =========================================================
  * 표시용 문구
 ========================================================= */
+// 개수 단위 (스티커 = 장, 마그넷 / 포토카드 = 개)
+function getPieceUnit(key) {
+  return isCardPaper(key) ? "개" : "장";
+}
+
+// 같은 묶음 안에서 몇 번째 시안인지 / 묶음의 시안 수
+function getSheetOrder(index) {
+  const group = STICKER_PAPERS[stickerState.sheets[index]?.paper]?.group;
+  const inGroup = (s) => STICKER_PAPERS[s.paper]?.group === group;
+  return {
+    no: stickerState.sheets.slice(0, index + 1).filter(inGroup).length,
+    count: stickerState.sheets.filter(inGroup).length,
+  };
+}
+
+// 예: "A4 × 3장", "2장 · A4", "마그넷 × 4개", "마그넷 2번"
 function getSheetLabel(index) {
   const sheet = stickerState.sheets[index];
   if (!sheet) return "-";
-  if (isSameDesign()) return `${sheet.paper} × ${getTotalQty()}장`;
-  return `${index + 1}장 · ${sheet.paper}`;
+  const { name } = getPaper(sheet.paper);
+  const copies = getSheetCopies(index);
+  if (copies > 1) return `${name} × ${copies}${getPieceUnit(sheet.paper)}`;
+  const { no } = getSheetOrder(index);
+  return isCardPaper(sheet.paper) ? `${name} ${no}번` : `${no}장 · ${name}`;
 }
 
-// 예: "A4 × 2장, A5 × 1장"
+// 예: "A4 × 2장, 마그넷 1세트(4개)"
 function getQtySummary() {
   return getPaperKinds()
-    .map((key) => `${key} × ${stickerState.order.qty[key]}장`)
+    .map((key) => {
+      const { name, pack } = STICKER_PAPERS[key];
+      const n = stickerState.order.qty[key];
+      return pack > 1 ? `${name} ${n}세트(${getPieces(key)}개)` : `${name} × ${n}장`;
+    })
     .join(", ");
 }
+
+function getTotalQtyText() {
+  return `${getTotalQty()}${hasCardOrder() ? "개" : "장"}`;
+}
+
+// 시안이 여러 개로 나뉘는 방식 (예: "장마다 다른 시안", "마그넷 모두 같은 시안, 포토카드 각각 다른 시안")
+function getDesignModeText() {
+  if (!hasCardOrder()) return isSameDesign("sticker") ? "모든 장 같은 시안" : "장마다 다른 시안";
+  return STICKER_GROUPS.filter((g) => getGroupPieces(g) > 1)
+    .map((g) => `${STICKER_GROUP_NAMES[g]} ${isSameDesign(g) ? "모두 같은 시안" : "각각 다른 시안"}`)
+    .join(", ");
+}
+
+const STICKER_GROUP_NAMES = Object.fromEntries(
+  STICKER_GROUPS.map((g) => [g, g === "sticker" ? "스티커" : STICKER_PAPERS[getGroupPapers(g)[0]].name]),
+);

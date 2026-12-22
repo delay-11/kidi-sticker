@@ -25,13 +25,22 @@ const STICKER_MAIL_KEY = "kidi-sticker-2026";
 const STICKER_EMAIL_DOMAINS = ["naver.com", "hanmail.net", "daum.net", "gmail.com", "kakao.com", "nate.com"];
 
 /* =========================================================
- * 용지 사이즈 (mm)
+ * 상품 사이즈 (mm) - 스티커 용지 + 카드 상품(마그넷 / 포토카드)
+ * - group: 시안 방식(같은 시안 / 다른 시안)을 함께 고르는 묶음
+ * - pack: 1개 주문하면 제작되는 개수 (마그넷 / 포토카드는 4개가 1세트)
+ * - card: 그림 1장을 가장자리까지 꽉 채워 넣는 상품
+ *   (안전선은 안내용으로만 표시하고, 스티커 사이 1cm 간격 / 자동 배치는 쓰지 않음)
+ * - safe: 안전선 여백 (mm)
 ========================================================= */
 const STICKER_PAPERS = {
-  A3: { key: "A3", w: 297, h: 420 },
-  A4: { key: "A4", w: 210, h: 297 },
-  A5: { key: "A5", w: 148, h: 210 },
+  A3: { key: "A3", name: "A3", group: "sticker", w: 297, h: 420, pack: 1, safe: 10 },
+  A4: { key: "A4", name: "A4", group: "sticker", w: 210, h: 297, pack: 1, safe: 10 },
+  A5: { key: "A5", name: "A5", group: "sticker", w: 148, h: 210, pack: 1, safe: 10 },
+  MAGNET: { key: "MAGNET", name: "마그넷", group: "magnet", w: 79.4, h: 49.4, pack: 4, safe: 3, card: true },
+  PHOTOCARD: { key: "PHOTOCARD", name: "포토카드", group: "photocard", w: 85, h: 54, pack: 4, safe: 3, card: true },
 };
+
+const STICKER_GROUPS = [...new Set(Object.values(STICKER_PAPERS).map((p) => p.group))];
 
 /* =========================================================
  * 한 주문 최대 장 수
@@ -39,16 +48,17 @@ const STICKER_PAPERS = {
  * - 모든 장 같은 시안: 시안(메일) 1개라 수량 제한 없음
 ========================================================= */
 const STICKER_MAX_SHEETS = 9;
-
-/* =========================================================
- * 인쇄 안전선 - 용지 사이즈와 무관하게 사방 1cm
-========================================================= */
-const STICKER_SAFE_MARGIN_MM = 10;
+// 마그넷 / 포토카드를 서로 다른 시안으로 만들 때 최대 개수 (합계 5세트)
+// 메일 1통 첨부 / 미리보기 상한(apps-script/Code.gs 30개) 안에 들어가는 값
+const STICKER_MAX_CARD_DESIGNS = 20;
 
 /* =========================================================
  * 스티커 크기 / 간격 기본값 (mm)
 ========================================================= */
 const STICKER_DEFAULT_SIZE_MM = 50;
+// 마그넷 / 포토카드에 추가하는 기본 스티커 크기, 새 텍스트 글자 높이
+const STICKER_CARD_ITEM_MM = 20;
+const STICKER_CARD_TEXT_HEIGHT_MM = 7;
 const STICKER_MIN_SIZE_MM = 5;
 const STICKER_DEFAULT_GAP_MM = 10;
 // 스티커끼리 최소 간격 (제작상 필수) - 이보다 가까우면 빨간 표시 + 시안 확정 불가

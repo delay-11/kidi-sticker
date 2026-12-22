@@ -94,9 +94,18 @@ body.stickerPage[data-step="editor"] .stkEditorCard {
 ========================================================= */
 .stkPaperOptions {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 12px;
     border-radius: 16px;
+}
+
+/* 윗줄: 스티커 용지 3칸 / 아랫줄: 마그넷 · 포토카드 2칸 */
+.stkPaperOptions .stkPaperOption {
+    grid-column: span 2;
+}
+
+.stkPaperOptions .stkPaperOption.is-card {
+    grid-column: span 3;
 }
 
 .stkPaperOptions.isInvalid .stkPaperOption {
@@ -943,6 +952,17 @@ body.kidikidiBootstrap #toolText .stkFontBtn {
     flex: 1 1 0;
 }
 
+/* 마그넷 / 포토카드가 있으면 여러 줄로 (모바일은 옆으로 넘겨보기 그대로) */
+@media (min-width: 769px) {
+    .stkConfirmSheets.is-multi.is-wrap {
+        flex-wrap: wrap;
+    }
+
+    .stkConfirmSheets.is-multi.is-wrap .stkConfirmSheet {
+        flex: 0 0 calc((100% - 16px * (var(--confirm-cols) - 1)) / var(--confirm-cols) - 0.1px);
+    }
+}
+
 .stkConfirmSheet canvas {
     display: block;
     max-width: 100%;
@@ -1580,6 +1600,13 @@ body.kidikidiBootstrap[data-step="info"] .stepIntroCard {
 .kidikidiBootstrap .stkPaperOption[data-paper="A3"] .stkPaperShape { width: 30px; }
 .kidikidiBootstrap .stkPaperOption[data-paper="A4"] .stkPaperShape { width: 21px; }
 .kidikidiBootstrap .stkPaperOption[data-paper="A5"] .stkPaperShape { width: 15px; }
+.kidikidiBootstrap .stkPaperOption.is-card .stkPaperShape { width: 34px; border-radius: 4px; }
+
+.stkTab[hidden],
+.stkPillBtn[hidden],
+#selFitRow[hidden] {
+    display: none !important;
+}
 
 .kidikidiBootstrap .stkPaperOption.is-on .stkPaperShape {
     border-color: var(--acc-deep);
@@ -1632,5 +1659,21 @@ body.kidikidiBootstrap[data-step="info"] .stepIntroCard {
 
     .kidikidiBootstrap .stepInfoActions .confirmBtn {
         width: 100% !important;
+    }
+}
+
+/* 모바일: 꽉 채우기 / 전체 보이게는 크기 칸 아래 줄에 따로 */
+@media (max-width: 768px) {
+    .stkSelPanel .stkSelBody:has(#selFitRow:not([hidden])) {
+        flex-wrap: wrap;
+    }
+
+    .stkSelPanel #selFitRow {
+        order: 1;
+        flex: 1 0 100%;
+    }
+
+    .kidikidiBootstrap .stkSelPanel #selFitRow .btn {
+        flex: 1 1 0;
     }
 }

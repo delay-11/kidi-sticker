@@ -31,6 +31,7 @@ const selDpiWarnEl = byId("selDpiWarn");
 const selDupBtn = byId("selDupBtn");
 const selDelBtn = byId("selDelBtn");
 const selAlignRowEl = byId("selAlignRow");
+const selFitRowEl = byId("selFitRow");
 const alignBtnEls = Array.from(document.querySelectorAll("[data-align]"));
 
 const toolTabEls = Array.from(document.querySelectorAll("[data-tool-target]"));
@@ -303,11 +304,40 @@ function selectObjects(ids) {
  * 스티커 추가
 ========================================================= */
 function getAddWidthMm() {
-  return STICKER_DEFAULT_SIZE_MM;
+  return isCardPaper() ? STICKER_CARD_ITEM_MM : STICKER_DEFAULT_SIZE_MM;
+}
+
+/* =========================================================
+ * 마그넷 / 포토카드 - 그림을 카드에 맞추기
+ * - cover: 빈틈없이 꽉 채움 (비율이 다르면 넘치는 부분은 잘림)
+ * - contain: 그림 전체가 보이게
+========================================================= */
+function fitObjectToCard(obj, mode) {
+  const paper = getPaper();
+  const quarter = Math.PI / 2;
+  // 90도 단위로 돌린 그림은 방향 유지, 비스듬한 그림은 가장 가까운 90도로
+  const turns = Math.round((obj.rot || 0) / quarter);
+  obj.rot = turns * quarter;
+  const sideways = Math.abs(turns) % 2 === 1;
+  const w = sideways ? obj.h : obj.w;
+  const h = sideways ? obj.w : obj.h;
+  const scale = (mode === "cover" ? Math.max : Math.min)(paper.w / w, paper.h / h);
+  obj.w *= scale;
+  obj.h *= scale;
+  obj.cx = paper.w / 2;
+  obj.cy = paper.h / 2;
+}
+
+function fitSelectedToCard(mode) {
+  const obj = getSelectedObject();
+  if (!obj || stickerState.locked || !isCardPaper()) return;
+  pushHistory();
+  fitObjectToCard(obj, mode);
+  refreshEditor();
 }
 
 // 안전선 안에서 기존 스티커와 겹치지 않는 첫 위치 (위→아래, 왼→오른쪽)
-function findFreeSpot(w, h, gap = STICKER_MIN_GAP_MM) {
+function findFreeSpot(w, h, gap = isCardPaper() ? 0 : STICKER_MIN_GAP_MM) {
   const safe = getSafeRect();
   const boxes = stickerState.objects.map(getObjectBounds);
   const step = 2;
@@ -334,6 +364,17 @@ function canAddObjects(count = 1) {
 
 function addObjectFromSource(src, widthMm) {
   if (!src?.img || !canAddObjects(1)) return null;
+
+  // 마그넷 / 포토카드에 처음 올린 이미지는 카드에 꽉 채움
+  if (isCardPaper() && src.kind === "upload" && !stickerState.objects.length) {
+    pushHistory();
+    const photo = { id: nextStickerId(), sourceId: src.id, cx: 0, cy: 0, w: src.pxW, h: src.pxH, rot: 0 };
+    fitObjectToCard(photo, "cover");
+    stickerState.objects.push(photo);
+    selectObject(photo.id);
+    showToast("이미지를 꽉 채웠어요. 끌어서 보이는 부분을 맞춰주세요.", "info", 2600);
+    return photo;
+  }
 
   const safe = getSafeRect();
   const ratio = src.pxH / src.pxW;
@@ -539,7 +580,7 @@ async function addLibrarySticker(libraryId) {
 
   try {
     const src = await getLibrarySource(item);
-    addObjectFromSource(src, item.sizeMm || getAddWidthMm());
+    addObjectFromSource(src, (!isCardPaper() && item.sizeMm) || getAddWidthMm());
   } catch (err) {
     console.error(err);
     showToast("기본 스티커를 불러오지 못했어요.", "error");
@@ -634,7 +675,7 @@ async function applyTextFromPanel({ create = true } = {}) {
 
   // 이미 있는 텍스트는 지금 크기(배율)를 유지, 새 텍스트는 기본 글자 높이로 추가
   const prevSrc = obj && stickerState.sources.get(obj.sourceId);
-  const mmPerPx = prevSrc ? obj.h / prevSrc.pxH : STICKER_TEXT_HEIGHT_MM / TEXT_FONT_PX;
+  const mmPerPx = prevSrc ? obj.h / prevSrc.pxH : (isCardPaper() ? STICKER_CARD_TEXT_HEIGHT_MM : STICKER_TEXT_HEIGHT_MM) / TEXT_FONT_PX;
   const src = createTextSource(value, textFontId, textColor);
 
   if (obj) {
@@ -1086,6 +1127,7 @@ function syncSelectionPanel() {
   // 여러 개 선택일 때는 크기 칸만 숨김 (선택 없음은 모바일 고정 줄에서 비활성으로 표시)
   if (selSizeAreaEl) selSizeAreaEl.hidden = objs.length > 1;
   if (selAlignRowEl) selAlignRowEl.hidden = objs.length < 2;
+  if (selFitRowEl) selFitRowEl.hidden = !single || !isCardPaper();
   alignBtnEls.forEach((btn) => {
     btn.disabled = stickerState.locked || (btn.dataset.align.startsWith("dist") && objs.length < 3);
   });
@@ -1102,8 +1144,8 @@ function syncSelectionPanel() {
     return;
   }
 
-  setFieldValue(selWEl, mmToCmText(single.w));
-  setFieldValue(selHEl, mmToCmText(single.h));
+  setFieldValue(selWEl, mmToUnitText(single.w));
+  setFieldValue(selHEl, mmToUnitText(single.h));
 
   const src = stickerState.sources.get(single.sourceId);
   const dpi = src?.kind === "upload" ? Math.round(src.pxW / (single.w / 25.4)) : null;
@@ -1120,7 +1162,7 @@ function applySizeInput(field) {
   const obj = getSelectedObject();
   if (!obj || stickerState.locked) return;
 
-  const v = parseFloat((field === "w" ? selWEl : selHEl)?.value) * 10;
+  const v = parseFloat((field === "w" ? selWEl : selHEl)?.value) * getSizeUnit().mm;
   if (!Number.isFinite(v) || v < STICKER_MIN_SIZE_MM / 2) return;
 
   pushHistoryOnce();
@@ -1354,6 +1396,7 @@ function pushMovingOutOfGap(moving, others) {
 }
 
 function enforceMoveGap(moving, fallback) {
+  if (isCardPaper()) return;
   const ids = new Set(moving.map((o) => o.id));
   const others = stickerState.objects.filter((o) => !ids.has(o.id));
   if (!others.length) return;
@@ -1605,7 +1648,7 @@ function onEditorKeyDown(e) {
     );
   const before = minGap(prev);
   const after = minGap(null);
-  if (after < STICKER_MIN_GAP_MM - 0.01 && after < before + 0.01) {
+  if (!isCardPaper() && after < STICKER_MIN_GAP_MM - 0.01 && after < before + 0.01) {
     objs.forEach((o) => Object.assign(o, prev.get(o.id)));
   }
   refreshEditor();
@@ -1618,7 +1661,27 @@ function syncPaperText() {
   const el = byId("paperText");
   if (!el) return;
   const copies = getSheetCopies();
-  el.textContent = copies > 1 ? `${getPaperLabel()} × ${copies}장` : getPaperLabel();
+  el.textContent = copies > 1 ? `${getPaperLabel()} × ${copies}${getPieceUnit(stickerState.paper)}` : getPaperLabel();
+  syncCardTools();
+}
+
+// 마그넷 / 포토카드일 때 도구 안내 / 단위 바꾸기, 자동 배치 숨김
+function syncCardTools() {
+  const card = isCardPaper();
+  const unit = getSizeUnit().name;
+
+  byId("paperTag").textContent = card ? "상품" : "용지";
+  byId("editorGuide").textContent = card
+    ? "이미지를 가장자리까지 꽉 채우고, 글자나 얼굴은 점선 안쪽에 배치해 주세요."
+    : "스티커를 cm 단위로 크기를 정해 용지 안전선 안에 배치해 주세요.";
+  byId("uploadGuide").innerHTML = card
+    ? "처음 올린 이미지는 가장자리까지 꽉 채워집니다.<br />비율이 다르면 넘치는 부분은 잘려요. 끌어서 보이는 부분을 맞춰주세요."
+    : "이미지 실제 크기(DPI 기준) 그대로 용지 안전선 안에 배치됩니다.<br />배치한 뒤 캔버스나 선택한 스티커 칸에서 크기를 바꿀 수 있어요.";
+  document.querySelectorAll("[data-size-unit]").forEach((unitEl) => (unitEl.textContent = ` (${unit})`));
+
+  const fillTab = toolTabEls.find((tab) => tab.dataset.toolTarget === "toolFill");
+  if (fillTab) fillTab.hidden = card;
+  if (card && getActiveToolId() === "toolFill") setActiveToolTab("toolUpload");
 }
 
 // 수량 / 시안 방식이 바뀌었을 때 (시안 목록이 다시 만들어짐)
@@ -1652,10 +1715,30 @@ function renderSheetTabs() {
     .map((sheet, i) => {
       const on = i === stickerState.sheetIndex;
       const done = sheetHasStickers(sheet) ? '<span class="stkSheetDone" aria-label="배치함">✓</span>' : "";
-      return `<button aria-selected="${on}" class="stkSheetTab${on ? " is-active" : ""}" data-sheet="${i}" role="tab" type="button">${i + 1}장 <small>${sheet.paper}</small>${done}</button>`;
+      return `<button aria-selected="${on}" class="stkSheetTab${on ? " is-active" : ""}" data-sheet="${i}" role="tab" type="button">${getSheetTabText(sheet, i)}${done}</button>`;
     })
     .join("");
-  if (sheetCopyBtn) sheetCopyBtn.disabled = stickerState.locked || !stickerState.objects.length;
+  syncSheetCopyBtn();
+}
+
+function getSheetTabText(sheet, index) {
+  const copies = getSheetCopies(index);
+  const { name } = getPaper(sheet.paper);
+  if (copies > 1) return `${name} <small>× ${copies}${getPieceUnit(sheet.paper)}</small>`;
+  const { no } = getSheetOrder(index);
+  return isCardPaper(sheet.paper) ? `${name} <small>${no}번</small>` : `${no}장 <small>${name}</small>`;
+}
+
+// 복사는 같은 상품끼리만 (스티커 용지 → 마그넷처럼 크기가 크게 다른 상품에는 복사하지 않음)
+function getCopyTargets() {
+  const { group } = getPaper();
+  return stickerState.sheets.filter((s, i) => i !== stickerState.sheetIndex && getPaper(s.paper).group === group);
+}
+
+function syncSheetCopyBtn() {
+  if (!sheetCopyBtn) return;
+  sheetCopyBtn.hidden = !getCopyTargets().length;
+  sheetCopyBtn.disabled = stickerState.locked || !stickerState.objects.length;
 }
 
 function switchSheet(index) {
@@ -1680,18 +1763,19 @@ function copySheetToOthers() {
 
   const sheets = getAllSheets();
   const current = sheets[stickerState.sheetIndex];
-  const others = sheets.filter((s) => s !== current);
+  const others = getCopyTargets();
+  const unit = getPieceUnit(current.paper);
   const filled = others.filter(sheetHasStickers).length;
 
   const run = () => {
-    stickerState.sheets = sheets.map((s) => (s === current ? s : cloneSheet(current, s.paper)));
+    stickerState.sheets = sheets.map((s) => (others.includes(s) ? cloneSheet(current, s.paper) : s));
     renderSheetTabs();
     refreshEditor();
-    const out = stickerState.sheets.filter((s) => withSheet(s, () => getOutOfSafeObjects().length)).length;
+    const out = stickerState.sheets.filter((s) => getPaper(s.paper).group === getPaper().group).filter((s) => withSheet(s, () => getOutOfSafeObjects().length)).length;
     showToast(
       out
         ? `다른 장에 복사했어요. 용지가 작아서 안전선 밖으로 나간 장이 ${out}개 있어요.`
-        : `다른 ${others.length}장에 똑같이 복사했어요. 장마다 조금씩 바꿀 수 있어요.`,
+        : `다른 ${others.length}${unit}에 똑같이 복사했어요. 하나씩 조금씩 바꿀 수 있어요.`,
       out ? "warn" : "ok",
       2800,
     );
@@ -1701,7 +1785,7 @@ function copySheetToOthers() {
     run();
     return;
   }
-  askConfirm(`이미 만든 다른 장 ${filled}개의 시안이 지금 시안으로 바뀝니다. 계속할까요?`, "다른 장에 복사").then((ok) => ok && run());
+  askConfirm(`이미 만든 다른 시안 ${filled}개가 지금 시안으로 바뀝니다. 계속할까요?`, "시안 복사").then((ok) => ok && run());
 }
 
 function onEditorShown() {
@@ -1735,7 +1819,7 @@ function setActiveToolTab(targetId) {
 function syncSheetTabDone() {
   const tab = sheetTabsEl?.querySelector(`[data-sheet="${stickerState.sheetIndex}"]`);
   if (tab && !!tab.querySelector(".stkSheetDone") !== !!stickerState.objects.length) renderSheetTabs();
-  if (sheetCopyBtn) sheetCopyBtn.disabled = stickerState.locked || !stickerState.objects.length;
+  syncSheetCopyBtn();
 }
 
 function bindEditorEvents() {
@@ -1858,6 +1942,8 @@ function bindEditorEvents() {
     });
   });
 
+  byId("selCoverBtn")?.addEventListener("click", () => fitSelectedToCard("cover"));
+  byId("selContainBtn")?.addEventListener("click", () => fitSelectedToCard("contain"));
   selDupBtn?.addEventListener("click", duplicateSelected);
   selDelBtn?.addEventListener("click", deleteSelected);
   alignBtnEls.forEach((btn) => btn.addEventListener("click", () => alignSelected(btn.dataset.align)));

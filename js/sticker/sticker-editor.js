@@ -69,7 +69,7 @@ const TEXT_FONT_PX = 200;
 function resizeEditorCanvas() {
   if (!stickerCanvas || !canvasWrapEl) return;
 
-  const paper = getPaper();
+  const view = getViewRect();
   const wrapW = canvasWrapEl.clientWidth;
   if (!wrapW) return;
 
@@ -82,12 +82,13 @@ function resizeEditorCanvas() {
     maxH = Math.max(240, window.innerHeight - getMobileReservedHeight());
   }
 
-  editorPxPerMm = Math.min(wrapW / paper.w, maxH / paper.h);
+  editorPxPerMm = Math.min(wrapW / view.w, maxH / view.h);
 
-  const cssW = Math.floor(paper.w * editorPxPerMm);
-  const cssH = Math.floor(paper.h * editorPxPerMm);
+  const cssW = Math.floor(view.w * editorPxPerMm);
+  const cssH = Math.floor(view.h * editorPxPerMm);
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
 
+  stickerCanvas.classList.toggle("is-framed", !!getPaper().frame);
   stickerCanvas.style.width = `${cssW}px`;
   stickerCanvas.style.height = `${cssH}px`;
   stickerCanvas.width = Math.round(cssW * dpr);
@@ -1192,9 +1193,10 @@ let dragState = null;
 
 function eventToMm(e) {
   const rect = stickerCanvas.getBoundingClientRect();
+  const view = getViewRect();
   return {
-    x: (e.clientX - rect.left) / editorPxPerMm,
-    y: (e.clientY - rect.top) / editorPxPerMm,
+    x: (e.clientX - rect.left) / editorPxPerMm + view.x,
+    y: (e.clientY - rect.top) / editorPxPerMm + view.y,
   };
 }
 
@@ -1671,11 +1673,13 @@ function syncCardTools() {
   const unit = getSizeUnit().name;
 
   byId("paperTag").textContent = card ? "상품" : "용지";
-  byId("editorGuide").textContent = card
+  byId("editorGuide").textContent = getPaper().frame
+    ? "분홍 선 안쪽만 인쇄돼요. 회색 부분은 인쇄되지 않아요."
+    : card
     ? "이미지를 가장자리까지 꽉 채우고, 글자나 스티커로 꾸며 주세요."
     : "스티커를 cm 단위로 크기를 정해 용지 안전선 안에 배치해 주세요.";
   byId("uploadGuide").innerHTML = card
-    ? "처음 올린 이미지는 가장자리까지 꽉 채워집니다.<br />비율이 다르면 넘치는 부분은 잘려요. 끌어서 보이는 부분을 맞춰주세요."
+    ? `처음 올린 이미지는 ${getPaper().frame ? "인쇄영역에" : "가장자리까지"} 꽉 채워집니다.<br />비율이 다르면 넘치는 부분은 잘려요. 끌어서 보이는 부분을 맞춰주세요.`
     : "이미지 실제 크기(DPI 기준) 그대로 용지 안전선 안에 배치됩니다.<br />배치한 뒤 캔버스나 선택한 스티커 칸에서 크기를 바꿀 수 있어요.";
   document.querySelectorAll("[data-size-unit]").forEach((unitEl) => (unitEl.textContent = ` (${unit})`));
 

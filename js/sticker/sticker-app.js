@@ -90,11 +90,12 @@ function drawConfirmPreview() {
     const canvas = confirmSheetsEl.querySelector(`[data-confirm-sheet="${i}"]`);
     if (!canvas) return;
 
-    const paper = getPaper(sheet.paper);
-    const pxPerMm = Math.min(slotW / paper.w, maxH / paper.h);
-    const cssW = Math.floor(paper.w * pxPerMm);
-    const cssH = Math.floor(paper.h * pxPerMm);
+    const view = getViewRect(getPaper(sheet.paper));
+    const pxPerMm = Math.min(slotW / view.w, maxH / view.h);
+    const cssW = Math.floor(view.w * pxPerMm);
+    const cssH = Math.floor(view.h * pxPerMm);
 
+    canvas.classList.toggle("is-framed", !!getPaper(sheet.paper).frame);
     canvas.style.width = `${cssW}px`;
     canvas.style.height = `${cssH}px`;
     canvas.width = Math.round(cssW * dpr);

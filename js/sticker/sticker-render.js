@@ -45,6 +45,12 @@ function getSafeRect(key = stickerState.paper) {
   return { x: m, y: m, w: paper.w - m * 2, h: paper.h - m * 2 };
 }
 
+// 화면에 보여줄 범위 (mm, 인쇄영역 왼쪽 위 = 0,0) - 보통은 용지 그대로, frame이 있으면 상품 전체
+function getViewRect(paper = getPaper()) {
+  if (!paper.frame) return { x: 0, y: 0, w: paper.w, h: paper.h };
+  return { x: 0, y: -paper.frame.top, w: paper.w, h: paper.frame.h };
+}
+
 function mmToCmText(mm, digits = 1) {
   return (Math.round((mm / 10) * 10 ** digits) / 10 ** digits).toFixed(digits);
 }
@@ -57,6 +63,7 @@ function getPaperLabel(key = stickerState.paper) {
 
 // 스티커 용지는 cm, 마그넷 / 포토카드는 mm로 표시
 function getPaperSizeText(paper) {
+  if (paper.frame) return `전체 ${paper.frame.w} × ${paper.frame.h}mm, 인쇄영역 ${paper.w} × ${paper.h}mm`;
   return paper.card ? `${paper.w} × ${paper.h}mm` : `${mmToCmText(paper.w)} × ${mmToCmText(paper.h)}cm`;
 }
 
@@ -306,7 +313,21 @@ function renderStickerSheet(targetCtx, pxPerMm, opts = {}) {
   const pw = paper.w * pxPerMm;
   const ph = paper.h * pxPerMm;
 
+  // 화면 / 미리보기에서만 상품 전체를 표시 (첨부 파일은 인쇄영역만)
+  const framed = !!(opts.guides && paper.frame);
+
   targetCtx.save();
+  if (framed) {
+    const view = getViewRect(paper);
+    targetCtx.clearRect(0, 0, view.w * pxPerMm, view.h * pxPerMm);
+    targetCtx.translate(-view.x * pxPerMm, -view.y * pxPerMm);
+    drawCardFrame(targetCtx, pxPerMm, paper);
+    // 인쇄영역 밖으로 넘친 그림은 인쇄되지 않으므로 보이지 않게
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.rect(0, 0, pw, ph);
+    targetCtx.clip();
+  }
   targetCtx.clearRect(0, 0, pw, ph);
 
   if (opts.background) {
@@ -337,11 +358,52 @@ function renderStickerSheet(targetCtx, pxPerMm, opts = {}) {
     targetCtx.restore();
   });
 
+  if (framed) targetCtx.restore();
   if (opts.guides) drawSheetGuides(targetCtx, pxPerMm, opts);
   if (opts.selection) drawSelection(targetCtx, pxPerMm, opts);
   // 간격 표시는 선택 핸들 위에 (거리 숫자가 가려지지 않게)
   if (opts.gaps) drawGapGuides(targetCtx, pxPerMm, opts);
 
+  targetCtx.restore();
+}
+
+// 상품에서 인쇄 안 되는 부분 (회색 빗금 + 안내 글씨)
+function drawCardFrame(targetCtx, pxPerMm, paper) {
+  const view = getViewRect(paper);
+  const x = view.x * pxPerMm;
+  const y = view.y * pxPerMm;
+  const w = view.w * pxPerMm;
+  const h = view.h * pxPerMm;
+
+  targetCtx.save();
+  targetCtx.beginPath();
+  if (typeof targetCtx.roundRect === "function") targetCtx.roundRect(x, y, w, h, 4 * pxPerMm);
+  else targetCtx.rect(x, y, w, h);
+  targetCtx.clip();
+  targetCtx.fillStyle = "#e3e5ea";
+  targetCtx.fillRect(x, y, w, h);
+
+  targetCtx.strokeStyle = "#d3d6de";
+  targetCtx.lineWidth = 0.5 * pxPerMm;
+  targetCtx.beginPath();
+  for (let d = -h; d < w; d += 3 * pxPerMm) {
+    targetCtx.moveTo(x + d, y + h);
+    targetCtx.lineTo(x + d + h, y);
+  }
+  targetCtx.stroke();
+
+  targetCtx.font = `700 ${3.4 * pxPerMm}px Pretendard, system-ui, sans-serif`;
+  targetCtx.textAlign = "center";
+  targetCtx.textBaseline = "middle";
+  targetCtx.lineJoin = "round";
+  targetCtx.lineWidth = 1.2 * pxPerMm;
+  targetCtx.strokeStyle = "#e3e5ea";
+  targetCtx.fillStyle = "#5b6170";
+  const bottomH = view.y + view.h - paper.h;
+  [view.y / 2, paper.h + bottomH / 2].forEach((cy) => {
+    targetCtx.strokeText("인쇄 안 되는 부분", x + w / 2, cy * pxPerMm);
+    targetCtx.fillText("인쇄 안 되는 부분", x + w / 2, cy * pxPerMm);
+  });
   targetCtx.restore();
 }
 
@@ -369,9 +431,11 @@ function drawSheetGuides(targetCtx, pxPerMm, opts = {}) {
   }
 
   targetCtx.save();
-  targetCtx.strokeStyle = "#c5cad6";
-  targetCtx.lineWidth = 1 * lw;
-  targetCtx.strokeRect(0.5 * lw, 0.5 * lw, paper.w * pxPerMm - lw, paper.h * pxPerMm - lw);
+  // 상품보다 인쇄영역이 작으면 인쇄영역을 분홍 선으로 강조
+  const edge = paper.frame ? 2 * lw : 1 * lw;
+  targetCtx.strokeStyle = paper.frame ? "#ff2d8d" : "#c5cad6";
+  targetCtx.lineWidth = edge;
+  targetCtx.strokeRect(edge / 2, edge / 2, paper.w * pxPerMm - edge, paper.h * pxPerMm - edge);
 
   // 마그넷 / 포토카드는 가장자리까지 인쇄하므로 안전선 없음
   if (paper.card) {

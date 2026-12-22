@@ -30,14 +30,19 @@ const STICKER_EMAIL_DOMAINS = ["naver.com", "hanmail.net", "daum.net", "gmail.co
  * - pack: 1개 주문하면 제작되는 개수 (마그넷 / 포토카드는 4개가 1세트)
  * - card: 그림 1장을 가장자리까지 꽉 채워 넣는 상품
  *   (인쇄 안전선 / 스티커 사이 1cm 간격 / 자동 배치는 쓰지 않음)
+ * - frame: 인쇄영역(w/h)보다 상품이 클 때 상품 전체 크기 (top: 상품 위쪽 끝에서 인쇄영역까지 거리)
+ *   화면 / 메일 미리보기에는 상품 전체를 보여주고, 접수되는 시안 파일은 인쇄영역만 만듦
  * - safe: 안전선 여백 (mm) - 카드 상품은 선 표시 없이, 새 스티커 / 텍스트를 처음 놓는 자리에만 사용
 ========================================================= */
 const STICKER_PAPERS = {
   A3: { key: "A3", name: "A3", group: "sticker", w: 297, h: 420, pack: 1, safe: 10 },
   A4: { key: "A4", name: "A4", group: "sticker", w: 210, h: 297, pack: 1, safe: 10 },
   A5: { key: "A5", name: "A5", group: "sticker", w: 148, h: 210, pack: 1, safe: 10 },
-  MAGNET: { key: "MAGNET", name: "마그넷", group: "magnet", w: 51, h: 81, pack: 4, safe: 3, card: true },
-  PHOTOCARD: { key: "PHOTOCARD", name: "포토카드", group: "photocard", w: 54, h: 85, pack: 4, safe: 3, card: true },
+  MAGNET: { key: "MAGNET", name: "포토마그넷", group: "magnet", w: 51, h: 81, pack: 4, safe: 3, card: true },
+  PHOTOCARD: {
+    key: "PHOTOCARD", name: "포토카드", group: "photocard", w: 57.6, h: 60.5, pack: 4, safe: 3, card: true,
+    frame: { w: 57.5, h: 88, top: 11.8 },
+  },
 };
 
 const STICKER_GROUPS = [...new Set(Object.values(STICKER_PAPERS).map((p) => p.group))];

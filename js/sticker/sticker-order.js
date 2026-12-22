@@ -68,10 +68,10 @@ function renderPaperOptions(containerEl) {
     .map(
       (paper) => `
         <div class="stkPaperOption${paper.card ? " is-card" : ""}" data-paper="${paper.key}">
-          <span class="stkPaperShape" aria-hidden="true" style="aspect-ratio:${paper.w} / ${paper.h};"></span>
+          <span class="stkPaperShape" aria-hidden="true" style="aspect-ratio:${(paper.frame || paper).w} / ${(paper.frame || paper).h};"></span>
           <span class="stkPaperText">
-            <b>${paper.name}</b>
-            <small>${getPaperSizeText(paper)}${paper.pack > 1 ? ` · 1세트 ${paper.pack}개` : ""}</small>
+            <b>${paper.name}${paper.pack > 1 ? ` <span class="stkPackBadge">${paper.pack}개 1세트</span>` : ""}</b>
+            <small>${getPaperSizeText(paper).replace(", ", "<br />")}</small>
           </span>
           <div class="stkQty">
             <button aria-label="${paper.name} ${paper.card ? "한 세트" : "한 장"} 빼기" class="stkQtyBtn" data-qty-step="-1" type="button">−</button>
@@ -154,7 +154,7 @@ function syncPaperOptions() {
       ? "용지 사이즈가 서로 달라서 장마다 따로 만들어요."
       : group === "sticker"
         ? `${STICKER_MAX_SHEETS}장을 넘으면 모든 장 같은 시안으로만 만들 수 있어요.`
-        : `각각 다른 시안은 마그넷과 포토카드를 합쳐 최대 ${STICKER_MAX_CARD_DESIGNS}개까지 만들 수 있어요.`;
+        : `각각 다른 시안은 포토마그넷과 포토카드를 합쳐 최대 ${STICKER_MAX_CARD_DESIGNS}개까지 만들 수 있어요.`;
   });
 }
 
@@ -192,7 +192,7 @@ function changeOrderOptions(nextQty, nextModes) {
 function showQtyLimitToast(key) {
   showToast(
     isCardPaper(key)
-      ? `각각 다른 시안은 마그넷과 포토카드를 합쳐 최대 ${STICKER_MAX_CARD_DESIGNS}개까지예요. '모두 같은 시안'이면 수량 제한 없이 주문할 수 있어요.`
+      ? `각각 다른 시안은 포토마그넷과 포토카드를 합쳐 최대 ${STICKER_MAX_CARD_DESIGNS}개까지예요. '모두 같은 시안'이면 수량 제한 없이 주문할 수 있어요.`
       : `장마다 다른 시안(또는 용지 섞임)은 최대 ${STICKER_MAX_SHEETS}장까지예요. 한 종류 용지에 '모든 장 같은 시안'이면 수량 제한 없이 주문할 수 있어요.`,
     "warn",
     3200,
@@ -241,7 +241,7 @@ function setPaperQty(key, value) {
 }
 
 // 새로고침 복원용 - 묻지 않고 바로 적용
-// (modes가 문자열이면 마그넷 / 포토카드가 없던 예전 저장 형식)
+// (modes가 문자열이면 포토마그넷 / 포토카드가 없던 예전 저장 형식)
 function applyOrderOptions(qty, savedModes) {
   const { order } = stickerState;
   const modes = typeof savedModes === "string" ? { sticker: savedModes } : savedModes || {};

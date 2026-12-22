@@ -144,14 +144,19 @@ async function renderSheetImage(maxBytes, target = getAllSheets()[stickerState.s
  * - Apps Script 본문 이미지 상한(1장 150KB) 안으로
 ========================================================= */
 async function renderSheetPreviewDataUrl(target) {
-  const paper = getPaper(target.paper);
+  const view = getViewRect(getPaper(target.paper));
 
   for (const longSide of [800, 640, 520, 400]) {
-    const pxPerMm = longSide / Math.max(paper.w, paper.h);
+    const pxPerMm = longSide / Math.max(view.w, view.h);
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(paper.w * pxPerMm);
-    canvas.height = Math.round(paper.h * pxPerMm);
-    withSheet(target, () => renderStickerSheet(canvas.getContext("2d"), pxPerMm, { checker: true, guides: true }));
+    canvas.width = Math.round(view.w * pxPerMm);
+    canvas.height = Math.round(view.h * pxPerMm);
+    // JPEG는 투명을 못 담으므로 흰 바탕 (둥근 모서리 바깥이 검게 나오지 않게)
+    const previewCtx = canvas.getContext("2d");
+    withSheet(target, () => renderStickerSheet(previewCtx, pxPerMm, { checker: true, guides: true }));
+    previewCtx.globalCompositeOperation = "destination-over";
+    previewCtx.fillStyle = "#ffffff";
+    previewCtx.fillRect(0, 0, canvas.width, canvas.height);
 
     for (const quality of [0.85, 0.75, 0.65]) {
       const dataUrl = canvas.toDataURL("image/jpeg", quality);

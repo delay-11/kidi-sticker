@@ -1600,8 +1600,7 @@ body.kidikidiBootstrap[data-step="info"] .stepIntroCard {
 .kidikidiBootstrap .stkPaperOption[data-paper="A3"] .stkPaperShape { width: 30px; }
 .kidikidiBootstrap .stkPaperOption[data-paper="A4"] .stkPaperShape { width: 21px; }
 .kidikidiBootstrap .stkPaperOption[data-paper="A5"] .stkPaperShape { width: 15px; }
-.kidikidiBootstrap .stkPaperOption.is-card .stkPaperShape { width: 34px; border-radius: 4px; }
-.kidikidiBootstrap .stkPaperOption[data-paper="MAGNET"] .stkPaperShape { width: 22px; }
+.kidikidiBootstrap .stkPaperOption.is-card .stkPaperShape { width: 22px; border-radius: 4px; }
 
 .stkTab[hidden],
 .stkPillBtn[hidden],

@@ -37,7 +37,7 @@ const STICKER_PAPERS = {
   A4: { key: "A4", name: "A4", group: "sticker", w: 210, h: 297, pack: 1, safe: 10 },
   A5: { key: "A5", name: "A5", group: "sticker", w: 148, h: 210, pack: 1, safe: 10 },
   MAGNET: { key: "MAGNET", name: "마그넷", group: "magnet", w: 51, h: 81, pack: 4, safe: 3, card: true },
-  PHOTOCARD: { key: "PHOTOCARD", name: "포토카드", group: "photocard", w: 85, h: 54, pack: 4, safe: 3, card: true },
+  PHOTOCARD: { key: "PHOTOCARD", name: "포토카드", group: "photocard", w: 54, h: 85, pack: 4, safe: 3, card: true },
 };
 
 const STICKER_GROUPS = [...new Set(Object.values(STICKER_PAPERS).map((p) => p.group))];

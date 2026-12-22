@@ -321,8 +321,9 @@ function canAddObjects(count = 1) {
 function addObjectFromSource(src, widthMm) {
   if (!src?.img || !canAddObjects(1)) return null;
 
-  // 마그넷 / 포토카드에 처음 올린 이미지는 카드에 꽉 채움
-  if (isCardPaper() && src.kind === "upload" && !stickerState.objects.length) {
+  // 포토마그넷 / 포토카드에 처음 올린 사진은 꽉 채움 (글자 / 스티커를 먼저 넣었으면 그 뒤에 깔림)
+  const hasPhoto = stickerState.objects.some((o) => stickerState.sources.get(o.sourceId)?.kind === "upload");
+  if (isCardPaper() && src.kind === "upload" && !hasPhoto) {
     pushHistory();
     const paper = getPaper();
     // 빈틈없이 채움 (비율이 다르면 넘치는 부분은 잘림)
@@ -336,7 +337,7 @@ function addObjectFromSource(src, widthMm) {
       h: src.pxH * scale,
       rot: 0,
     };
-    stickerState.objects.push(photo);
+    stickerState.objects.unshift(photo);
     selectObject(photo.id);
     showToast("이미지를 꽉 채웠어요. 끌어서 보이는 부분을 맞춰주세요.", "info", 2600);
     return photo;

@@ -394,7 +394,7 @@ function addObjectFromSource(src, widthMm) {
   stickerState.objects.push(obj);
   selectObject(obj.id);
 
-  if (fit < 1) showToast("안전선보다 커서 안쪽에 맞게 크기를 줄였어요.", "info", 2200);
+  if (fit < 1) showToast(isCardPaper() ? "크기가 커서 안에 들어오게 줄였어요." : "안전선보다 커서 안쪽에 맞게 크기를 줄였어요.", "info", 2200);
   return obj;
 }
 
@@ -1672,7 +1672,7 @@ function syncCardTools() {
 
   byId("paperTag").textContent = card ? "상품" : "용지";
   byId("editorGuide").textContent = card
-    ? "이미지를 가장자리까지 꽉 채우고, 글자나 얼굴은 점선 안쪽에 배치해 주세요."
+    ? "이미지를 가장자리까지 꽉 채우고, 글자나 스티커로 꾸며 주세요."
     : "스티커를 cm 단위로 크기를 정해 용지 안전선 안에 배치해 주세요.";
   byId("uploadGuide").innerHTML = card
     ? "처음 올린 이미지는 가장자리까지 꽉 채워집니다.<br />비율이 다르면 넘치는 부분은 잘려요. 끌어서 보이는 부분을 맞춰주세요."

@@ -29,14 +29,14 @@ const STICKER_EMAIL_DOMAINS = ["naver.com", "hanmail.net", "daum.net", "gmail.co
  * - group: 시안 방식(같은 시안 / 다른 시안)을 함께 고르는 묶음
  * - pack: 1개 주문하면 제작되는 개수 (마그넷 / 포토카드는 4개가 1세트)
  * - card: 그림 1장을 가장자리까지 꽉 채워 넣는 상품
- *   (안전선은 안내용으로만 표시하고, 스티커 사이 1cm 간격 / 자동 배치는 쓰지 않음)
- * - safe: 안전선 여백 (mm)
+ *   (인쇄 안전선 / 스티커 사이 1cm 간격 / 자동 배치는 쓰지 않음)
+ * - safe: 안전선 여백 (mm) - 카드 상품은 선 표시 없이, 새 스티커 / 텍스트를 처음 놓는 자리에만 사용
 ========================================================= */
 const STICKER_PAPERS = {
   A3: { key: "A3", name: "A3", group: "sticker", w: 297, h: 420, pack: 1, safe: 10 },
   A4: { key: "A4", name: "A4", group: "sticker", w: 210, h: 297, pack: 1, safe: 10 },
   A5: { key: "A5", name: "A5", group: "sticker", w: 148, h: 210, pack: 1, safe: 10 },
-  MAGNET: { key: "MAGNET", name: "마그넷", group: "magnet", w: 79.4, h: 49.4, pack: 4, safe: 3, card: true },
+  MAGNET: { key: "MAGNET", name: "마그넷", group: "magnet", w: 51, h: 81, pack: 4, safe: 3, card: true },
   PHOTOCARD: { key: "PHOTOCARD", name: "포토카드", group: "photocard", w: 85, h: 54, pack: 4, safe: 3, card: true },
 };
 

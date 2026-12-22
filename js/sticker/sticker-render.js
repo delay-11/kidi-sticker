@@ -66,7 +66,9 @@ function getSizeUnit() {
 }
 
 function mmToUnitText(mm) {
-  return (mm / getSizeUnit().mm).toFixed(1);
+  const text = (mm / getSizeUnit().mm).toFixed(1);
+  // mm는 숫자가 길어서 끝의 .0은 뺌 (좁은 모바일 칸에서 잘리지 않게)
+  return getPaper().card ? text.replace(/\.0$/, "") : text;
 }
 
 /* =========================================================
@@ -142,7 +144,8 @@ function getObjectBounds(obj) {
 
 // 회전한 스티커가 안전선 밖으로 나가지 않도록 위치만 안쪽으로 밀어 넣음
 function nudgeObjectIntoSafe(obj) {
-  const safe = getSafeRect();
+  const paper = getPaper();
+  const safe = paper.card ? { x: 0, y: 0, w: paper.w, h: paper.h } : getSafeRect();
   const b = getObjectBounds(obj);
   const bw = b.maxX - b.minX;
   const bh = b.maxY - b.minY;
@@ -370,11 +373,10 @@ function drawSheetGuides(targetCtx, pxPerMm, opts = {}) {
   targetCtx.lineWidth = 1 * lw;
   targetCtx.strokeRect(0.5 * lw, 0.5 * lw, paper.w * pxPerMm - lw, paper.h * pxPerMm - lw);
 
-  // 사진이 꽉 찬 마그넷 / 포토카드에서도 보이게 흰 선을 밑에 깔아줌
+  // 마그넷 / 포토카드는 가장자리까지 인쇄하므로 안전선 없음
   if (paper.card) {
-    targetCtx.strokeStyle = "rgba(255, 255, 255, 0.85)";
-    targetCtx.lineWidth = 3 * lw;
-    targetCtx.strokeRect(safe.x * pxPerMm, safe.y * pxPerMm, safe.w * pxPerMm, safe.h * pxPerMm);
+    targetCtx.restore();
+    return;
   }
 
   targetCtx.strokeStyle = "#e5484d";
@@ -395,14 +397,7 @@ function drawSheetGuides(targetCtx, pxPerMm, opts = {}) {
     targetCtx.fillStyle = "#e5484d";
     targetCtx.font = `600 ${fontPx}px Pretendard, system-ui, sans-serif`;
     targetCtx.textBaseline = "middle";
-    const label = paper.card ? "글자·얼굴은 이 선 안쪽에" : "인쇄 안전선";
-    if (paper.card) {
-      targetCtx.strokeStyle = "#ffffff";
-      targetCtx.lineWidth = 3 * lw;
-      targetCtx.lineJoin = "round";
-      targetCtx.strokeText(label, safe.x * pxPerMm + 4 * lw, marginPx / 2);
-    }
-    targetCtx.fillText(label, safe.x * pxPerMm + 4 * lw, marginPx / 2);
+    targetCtx.fillText("인쇄 안전선", safe.x * pxPerMm + 4 * lw, marginPx / 2);
   }
   targetCtx.restore();
 }

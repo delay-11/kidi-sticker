@@ -68,7 +68,7 @@ const TEXT_FONT_PX = 200;
 function resizeEditorCanvas() {
   if (!stickerCanvas || !canvasWrapEl) return;
 
-  const paper = getPaper();
+  const view = getViewRect();
   const wrapW = canvasWrapEl.clientWidth;
   if (!wrapW) return;
 
@@ -76,17 +76,18 @@ function resizeEditorCanvas() {
   // (화면 표시만 커지고, 실제 크기 / 시안 파일은 용지 사이즈 그대로)
   let maxH = Math.max(320, Math.min(window.innerHeight * 0.74, 980));
 
-  // 모바일: 상단 고정 영역(단계 바 + 접힌 도구 영역) 아래에 용지 전체가 한 화면에 들어오게
+  // 모바일: 아래 도구 영역 위에 용지 전체가 한 화면에 들어오게
   if (mobileMq.matches) {
     maxH = Math.max(240, window.innerHeight - getMobileReservedHeight());
   }
 
-  editorPxPerMm = Math.min(wrapW / paper.w, maxH / paper.h);
+  editorPxPerMm = Math.min(wrapW / view.w, maxH / view.h);
 
-  const cssW = Math.floor(paper.w * editorPxPerMm);
-  const cssH = Math.floor(paper.h * editorPxPerMm);
+  const cssW = Math.floor(view.w * editorPxPerMm);
+  const cssH = Math.floor(view.h * editorPxPerMm);
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
 
+  stickerCanvas.classList.toggle("is-framed", !!getPaper().frame);
   stickerCanvas.style.width = `${cssW}px`;
   stickerCanvas.style.height = `${cssH}px`;
   stickerCanvas.width = Math.round(cssW * dpr);
@@ -95,34 +96,18 @@ function resizeEditorCanvas() {
   redrawEditor();
 }
 
+// 용지 위쪽(단계 / 제목 / 번호 줄) + 아래쪽(도구 탭 + 선택한 스티커 줄) 높이
 function getMobileReservedHeight() {
-  const stepBarH = 56;
-  const dockH =
-    (canvasPillEl?.offsetHeight || 0) +
-    (toolTabRowEl?.offsetHeight || 0) +
-    (selPanelEl?.offsetHeight || 0) +
-    (toolToggleBtn?.offsetHeight || 0) +
-    8 * 3 + // 도구 영역 안 간격
-    8 * 2; // 도구 영역 위아래 여백
-  const canvasPad = 8 * 2 + 8;
-  return stepBarH + dockH + canvasPad;
+  const top = canvasWrapEl.getBoundingClientRect().top + window.scrollY;
+  const canvasPad = 8 + 26; // 용지 위 / 아래 여백 (아래는 CMYK 안내 자리)
+  const selRowH = 56;
+  return top + canvasPad + (toolTabRowEl?.offsetHeight || 0) + 16 + selRowH;
 }
 
 /* =========================================================
- * 모바일 도구 영역
- * - 용지 / 뒤로가기 / 초기화 줄을 상단 고정 도구 영역 안(선택한 스티커 줄 아래)으로 옮겨서 항상 보이게
- * - 이미지 / 스티커 / 텍스트 패널은 접기 버튼으로 접었다 폈다 (캔버스를 만져도 자동으로 접힘)
+ * 모바일 도구 영역 (화면 아래에 고정)
+ * - 탭을 누르면 패널이 위로 열리고, 다시 누르거나 캔버스를 만지면 접힘
 ========================================================= */
-function placeCanvasPill() {
-  if (!canvasPillEl || !canvasColEl || !toolDockEl) return;
-  if (mobileMq.matches) {
-    if (canvasPillEl.parentElement !== toolDockEl) toolDockEl.prepend(canvasPillEl);
-  } else if (canvasPillEl.parentElement !== canvasColEl) {
-    canvasColEl.prepend(canvasPillEl);
-    setToolPanelCollapsed(false);
-  }
-}
-
 function getActiveToolId() {
   return toolPanelEls.find((panel) => panel.classList.contains("is-active"))?.id || "";
 }
@@ -132,24 +117,25 @@ function isToolPanelCollapsible() {
 }
 
 function setToolPanelCollapsed(collapsed) {
+  const wasCollapsed = !!toolDockEl?.classList.contains("is-collapsed");
   toolDockEl?.classList.toggle("is-collapsed", !!collapsed);
+  // 모바일: 접으면 맨 위로 - 시안 번호와 용지 전체가 한 화면에 다시 보임
+  if (collapsed && !wasCollapsed && mobileMq.matches) window.scrollTo({ top: 0, behavior: "smooth" });
   syncToolToggle();
 }
 
 function syncToolToggle() {
   if (!toolToggleBtn) return;
   const collapsed = !!toolDockEl?.classList.contains("is-collapsed");
-  toolToggleBtn.hidden = !isToolPanelCollapsible();
-  toolToggleBtn.textContent = collapsed ? "펼치기 ▼" : "접기 ▲";
+  toolToggleBtn.hidden = collapsed || !isToolPanelCollapsible();
+  toolToggleBtn.textContent = "접기 ▼";
   toolToggleBtn.setAttribute("aria-expanded", String(!collapsed));
 }
 
-// 캔버스 윗부분이 고정 도구 영역 밑에 가려져 있으면, 도구 영역 바로 아래로 맞춰서 용지 전체가 보이게
-function revealCanvasBelowDock() {
-  if (!canvasWrapEl || !toolDockEl) return;
-  const dockBottom = toolDockEl.getBoundingClientRect().bottom;
-  const wrapTop = canvasWrapEl.getBoundingClientRect().top;
-  if (wrapTop < dockBottom) window.scrollBy(0, wrapTop - dockBottom);
+// 모바일: 도구 패널이 용지를 많이 가리지 않게, 용지를 고정된 제목 줄 바로 아래로 맞춤
+function revealCanvas() {
+  if (!canvasWrapEl || !mobileMq.matches) return;
+  window.scrollBy(0, canvasWrapEl.getBoundingClientRect().top - 56);
 }
 
 function redrawEditor() {
@@ -303,11 +289,11 @@ function selectObjects(ids) {
  * 스티커 추가
 ========================================================= */
 function getAddWidthMm() {
-  return STICKER_DEFAULT_SIZE_MM;
+  return isCardPaper() ? STICKER_CARD_ITEM_MM : STICKER_DEFAULT_SIZE_MM;
 }
 
 // 안전선 안에서 기존 스티커와 겹치지 않는 첫 위치 (위→아래, 왼→오른쪽)
-function findFreeSpot(w, h, gap = STICKER_MIN_GAP_MM) {
+function findFreeSpot(w, h, gap = isCardPaper() ? 0 : STICKER_MIN_GAP_MM) {
   const safe = getSafeRect();
   const boxes = stickerState.objects.map(getObjectBounds);
   const step = 2;
@@ -335,6 +321,28 @@ function canAddObjects(count = 1) {
 function addObjectFromSource(src, widthMm) {
   if (!src?.img || !canAddObjects(1)) return null;
 
+  // 포토마그넷 / 포토카드에 처음 올린 사진은 꽉 채움 (글자 / 스티커를 먼저 넣었으면 그 뒤에 깔림)
+  const hasPhoto = stickerState.objects.some((o) => stickerState.sources.get(o.sourceId)?.kind === "upload");
+  if (isCardPaper() && src.kind === "upload" && !hasPhoto) {
+    pushHistory();
+    const paper = getPaper();
+    // 빈틈없이 채움 (비율이 다르면 넘치는 부분은 잘림)
+    const scale = Math.max(paper.w / src.pxW, paper.h / src.pxH);
+    const photo = {
+      id: nextStickerId(),
+      sourceId: src.id,
+      cx: paper.w / 2,
+      cy: paper.h / 2,
+      w: src.pxW * scale,
+      h: src.pxH * scale,
+      rot: 0,
+    };
+    stickerState.objects.unshift(photo);
+    selectObject(photo.id);
+    showToast("이미지를 꽉 채웠어요. 끌어서 보이는 부분을 맞춰주세요.", "info", 2600);
+    return photo;
+  }
+
   const safe = getSafeRect();
   const ratio = src.pxH / src.pxW;
   let w = Math.max(STICKER_MIN_SIZE_MM, widthMm);
@@ -353,7 +361,7 @@ function addObjectFromSource(src, widthMm) {
   stickerState.objects.push(obj);
   selectObject(obj.id);
 
-  if (fit < 1) showToast("안전선보다 커서 안쪽에 맞게 크기를 줄였어요.", "info", 2200);
+  if (fit < 1) showToast(isCardPaper() ? "크기가 커서 안에 들어오게 줄였어요." : "안전선보다 커서 안쪽에 맞게 크기를 줄였어요.", "info", 2200);
   return obj;
 }
 
@@ -481,6 +489,9 @@ async function handleUploadFiles(files) {
       showToast(`${file.name}: 이미지를 불러오지 못했어요.`, "error", 2600);
     }
   }
+
+  // 모바일: 올린 뒤에는 도구 패널을 접어서 시안 전체가 보이게
+  if (mobileMq.matches && stickerState.objects.length) setToolPanelCollapsed(true);
 }
 
 /* =========================================================
@@ -539,7 +550,7 @@ async function addLibrarySticker(libraryId) {
 
   try {
     const src = await getLibrarySource(item);
-    addObjectFromSource(src, item.sizeMm || getAddWidthMm());
+    addObjectFromSource(src, (!isCardPaper() && item.sizeMm) || getAddWidthMm());
   } catch (err) {
     console.error(err);
     showToast("기본 스티커를 불러오지 못했어요.", "error");
@@ -634,7 +645,7 @@ async function applyTextFromPanel({ create = true } = {}) {
 
   // 이미 있는 텍스트는 지금 크기(배율)를 유지, 새 텍스트는 기본 글자 높이로 추가
   const prevSrc = obj && stickerState.sources.get(obj.sourceId);
-  const mmPerPx = prevSrc ? obj.h / prevSrc.pxH : STICKER_TEXT_HEIGHT_MM / TEXT_FONT_PX;
+  const mmPerPx = prevSrc ? obj.h / prevSrc.pxH : (isCardPaper() ? STICKER_CARD_TEXT_HEIGHT_MM : STICKER_TEXT_HEIGHT_MM) / TEXT_FONT_PX;
   const src = createTextSource(value, textFontId, textColor);
 
   if (obj) {
@@ -1075,6 +1086,14 @@ function setFieldValue(el, value) {
   el.value = value;
 }
 
+// 모바일에서는 글자를 숨기고 아이콘만 보이므로 이름은 title / aria-label에도 넣음
+function setSelBtnText(btn, text) {
+  if (!btn) return;
+  btn.querySelector(".stkBtnText").textContent = text;
+  btn.title = text;
+  btn.setAttribute("aria-label", text);
+}
+
 function syncSelectionPanel() {
   const objs = getSelectedObjects();
   const single = objs.length === 1 ? objs[0] : null;
@@ -1083,17 +1102,17 @@ function syncSelectionPanel() {
   if (selPanelEl) selPanelEl.hidden = !objs.length;
   if (selBodyEl) selBodyEl.hidden = !objs.length;
   if (selTitleEl) selTitleEl.textContent = objs.length > 1 ? `스티커 ${objs.length}개 선택됨` : "선택한 스티커";
-  // 여러 개 선택일 때는 크기 칸만 숨김 (선택 없음은 모바일 고정 줄에서 비활성으로 표시)
-  if (selSizeAreaEl) selSizeAreaEl.hidden = objs.length > 1;
+  // 크기 칸은 스티커 용지에서 1개만 선택했을 때 표시 (포토마그넷 / 포토카드는 크기 숫자가 필요 없음)
+  if (selSizeAreaEl) selSizeAreaEl.hidden = objs.length > 1 || isCardPaper();
   if (selAlignRowEl) selAlignRowEl.hidden = objs.length < 2;
   alignBtnEls.forEach((btn) => {
     btn.disabled = stickerState.locked || (btn.dataset.align.startsWith("dist") && objs.length < 3);
   });
-  if (selDupBtn) selDupBtn.textContent = objs.length > 1 ? `${objs.length}개 복제` : "복제";
+  setSelBtnText(selDupBtn, objs.length > 1 ? `${objs.length}개 복제` : "복제");
   [selWEl, selHEl].forEach((el) => {
     if (el) el.disabled = !single || stickerState.locked;
   });
-  if (selDelBtn) selDelBtn.textContent = objs.length > 1 ? `${objs.length}개 삭제` : "삭제";
+  setSelBtnText(selDelBtn, objs.length > 1 ? `${objs.length}개 삭제` : "삭제");
 
   if (!single) {
     if (selWEl) selWEl.value = "";
@@ -1150,9 +1169,10 @@ let dragState = null;
 
 function eventToMm(e) {
   const rect = stickerCanvas.getBoundingClientRect();
+  const view = getViewRect();
   return {
-    x: (e.clientX - rect.left) / editorPxPerMm,
-    y: (e.clientY - rect.top) / editorPxPerMm,
+    x: (e.clientX - rect.left) / editorPxPerMm + view.x,
+    y: (e.clientY - rect.top) / editorPxPerMm + view.y,
   };
 }
 
@@ -1354,6 +1374,7 @@ function pushMovingOutOfGap(moving, others) {
 }
 
 function enforceMoveGap(moving, fallback) {
+  if (isCardPaper()) return;
   const ids = new Set(moving.map((o) => o.id));
   const others = stickerState.objects.filter((o) => !ids.has(o.id));
   if (!others.length) return;
@@ -1441,7 +1462,8 @@ function onCanvasPointerMove(e) {
     enforceMoveGap([obj], prev);
   } else if (dragState.mode === "resize") {
     const local = toObjectLocal(obj, p.x, p.y);
-    if (selLockRatioEl?.checked) {
+    // 포토마그넷 / 포토카드는 비율 고정 칸이 없으므로 항상 비율 유지
+    if (selLockRatioEl?.checked || isCardPaper()) {
       resizeAroundCenter(obj, Math.hypot(local.x, local.y) / dragState.startDist, dragState.startW, dragState.startH);
     } else {
       // 비율 고정을 풀면 모서리를 끄는 방향대로 가로 / 세로를 따로 조절
@@ -1509,7 +1531,6 @@ function onCanvasPointerUp(e) {
   // 모바일: 캔버스 작업을 시작하면 도구 패널을 접어서 캔버스를 넓게
   if (mobileMq.matches && isToolPanelCollapsible() && !toolDockEl?.classList.contains("is-collapsed")) {
     setToolPanelCollapsed(true);
-    requestAnimationFrame(revealCanvasBelowDock);
   }
 }
 
@@ -1605,7 +1626,7 @@ function onEditorKeyDown(e) {
     );
   const before = minGap(prev);
   const after = minGap(null);
-  if (after < STICKER_MIN_GAP_MM - 0.01 && after < before + 0.01) {
+  if (!isCardPaper() && after < STICKER_MIN_GAP_MM - 0.01 && after < before + 0.01) {
     objs.forEach((o) => Object.assign(o, prev.get(o.id)));
   }
   refreshEditor();
@@ -1618,7 +1639,27 @@ function syncPaperText() {
   const el = byId("paperText");
   if (!el) return;
   const copies = getSheetCopies();
-  el.textContent = copies > 1 ? `${getPaperLabel()} × ${copies}장` : getPaperLabel();
+  el.textContent = copies > 1 ? `${getPaperLabel()} × ${copies}${getPieceUnit(stickerState.paper)}` : getPaperLabel();
+  syncCardTools();
+}
+
+// 마그넷 / 포토카드일 때 도구 안내 바꾸기, 자동 배치 숨김
+function syncCardTools() {
+  const card = isCardPaper();
+
+  byId("paperTag").textContent = card ? "상품" : "용지";
+  byId("editorGuide").textContent = getPaper().frame
+    ? "초록 선 안쪽만 인쇄돼요. 회색 부분은 인쇄되지 않아요."
+    : card
+    ? "이미지를 가장자리까지 꽉 채우고, 글자나 스티커로 꾸며 주세요."
+    : "스티커를 cm 단위로 크기를 정해 용지 안전선 안에 배치해 주세요.";
+  byId("uploadGuide").innerHTML = card
+    ? `처음 올린 이미지는 ${getPaper().frame ? "인쇄영역에" : "가장자리까지"} 꽉 채워집니다.<br />비율이 다르면 넘치는 부분은 잘려요. 끌어서 보이는 부분을 맞춰주세요.`
+    : "이미지 실제 크기(DPI 기준) 그대로 용지 안전선 안에 배치됩니다.<br />배치한 뒤 캔버스나 선택한 스티커 칸에서 크기를 바꿀 수 있어요.";
+
+  const fillTab = toolTabEls.find((tab) => tab.dataset.toolTarget === "toolFill");
+  if (fillTab) fillTab.hidden = card;
+  if (card && getActiveToolId() === "toolFill") setActiveToolTab("toolUpload");
 }
 
 // 수량 / 시안 방식이 바뀌었을 때 (시안 목록이 다시 만들어짐)
@@ -1634,28 +1675,48 @@ function onSheetsChanged() {
 }
 
 /* =========================================================
- * 장 전환 탭 (장마다 다른 시안일 때)
- * - 탭에 체크 표시: 스티커를 배치한 장
+ * 시안 목록 (전체 다른 시안일 때) - 상품 이름은 한 번만 쓰고 번호로 전환
+ * - 초록 번호: 스티커를 배치한 시안 / 검정 번호: 지금 편집 중인 시안
 ========================================================= */
 const sheetBarEl = byId("sheetBar");
 const sheetTabsEl = byId("sheetTabs");
-const sheetCopyBtn = byId("sheetCopyBtn");
+const sheetCountEls = [...document.querySelectorAll("[data-sheet-count]")]; // 목록 옆(PC) / 제목 아래(모바일)
 
 function renderSheetTabs() {
   const sheets = stickerState.sheets;
   const show = sheets.length > 1;
   if (sheetBarEl) sheetBarEl.hidden = !show;
+  sheetCountEls.forEach((el) => (el.hidden = !show));
   if (!show || !sheetTabsEl) return;
 
   commitCurrentSheet();
-  sheetTabsEl.innerHTML = sheets
-    .map((sheet, i) => {
-      const on = i === stickerState.sheetIndex;
-      const done = sheetHasStickers(sheet) ? '<span class="stkSheetDone" aria-label="배치함">✓</span>' : "";
-      return `<button aria-selected="${on}" class="stkSheetTab${on ? " is-active" : ""}" data-sheet="${i}" role="tab" type="button">${i + 1}장 <small>${sheet.paper}</small>${done}</button>`;
+  sheetTabsEl.innerHTML = getPaperKinds()
+    .map((key) => {
+      const tabs = sheets.map((sheet, i) => (sheet.paper === key ? getSheetTabHtml(sheet, i) : "")).join("");
+      return `<div class="stkSheetGroup" role="presentation"><b class="stkSheetName">${escapeHtml(getPaper(key).name)}</b>${tabs}</div>`;
     })
     .join("");
-  if (sheetCopyBtn) sheetCopyBtn.disabled = stickerState.locked || !stickerState.objects.length;
+  const countText = `완료 ${sheets.filter(sheetHasStickers).length}/${sheets.length}`;
+  sheetCountEls.forEach((el) => (el.textContent = countText));
+  scrollToActiveSheetTab();
+}
+
+function getSheetTabHtml(sheet, index) {
+  const on = index === stickerState.sheetIndex;
+  const done = sheetHasStickers(sheet);
+  const copies = getSheetCopies(index);
+  const text = copies > 1 ? `${copies}${getPieceUnit(sheet.paper)}` : getSheetOrder(index).no;
+  const label = escapeHtml(`${getSheetLabel(index)}${done ? " (완료)" : ""}`);
+  return `<button aria-label="${label}" aria-selected="${on}" class="stkSheetTab${on ? " is-active" : ""}${done ? " is-done" : ""}" data-sheet="${index}" role="tab" title="${label}" type="button">${text}</button>`;
+}
+
+// 모바일은 한 줄로 옆으로 넘기므로 지금 시안 번호가 가운데 보이게
+function scrollToActiveSheetTab() {
+  const tab = sheetTabsEl?.querySelector(".stkSheetTab.is-active");
+  if (!tab) return;
+  const box = sheetTabsEl.getBoundingClientRect();
+  const rect = tab.getBoundingClientRect();
+  sheetTabsEl.scrollLeft += rect.left + rect.width / 2 - (box.left + box.width / 2);
 }
 
 function switchSheet(index) {
@@ -1674,39 +1735,10 @@ function switchSheet(index) {
   if (currentStep === "confirm") renderConfirmStep();
 }
 
-// 지금 장의 시안을 다른 모든 장에 복사 (용지가 다르면 용지 중앙 기준으로 옮김)
-function copySheetToOthers() {
-  if (stickerState.locked || !stickerState.objects.length) return;
-
-  const sheets = getAllSheets();
-  const current = sheets[stickerState.sheetIndex];
-  const others = sheets.filter((s) => s !== current);
-  const filled = others.filter(sheetHasStickers).length;
-
-  const run = () => {
-    stickerState.sheets = sheets.map((s) => (s === current ? s : cloneSheet(current, s.paper)));
-    renderSheetTabs();
-    refreshEditor();
-    const out = stickerState.sheets.filter((s) => withSheet(s, () => getOutOfSafeObjects().length)).length;
-    showToast(
-      out
-        ? `다른 장에 복사했어요. 용지가 작아서 안전선 밖으로 나간 장이 ${out}개 있어요.`
-        : `다른 ${others.length}장에 똑같이 복사했어요. 장마다 조금씩 바꿀 수 있어요.`,
-      out ? "warn" : "ok",
-      2800,
-    );
-  };
-
-  if (!filled) {
-    run();
-    return;
-  }
-  askConfirm(`이미 만든 다른 장 ${filled}개의 시안이 지금 시안으로 바뀝니다. 계속할까요?`, "다른 장에 복사").then((ok) => ok && run());
-}
-
 function onEditorShown() {
   syncPaperText();
   requestAnimationFrame(resizeEditorCanvas);
+  requestAnimationFrame(scrollToActiveSheetTab);
 }
 
 function syncEditorControls() {
@@ -1731,11 +1763,10 @@ function setActiveToolTab(targetId) {
   }
 }
 
-// 지금 장에 스티커가 생기거나 없어지면 탭 체크 표시만 갱신
+// 지금 장에 스티커가 생기거나 없어지면 완료 표시만 갱신
 function syncSheetTabDone() {
   const tab = sheetTabsEl?.querySelector(`[data-sheet="${stickerState.sheetIndex}"]`);
-  if (tab && !!tab.querySelector(".stkSheetDone") !== !!stickerState.objects.length) renderSheetTabs();
-  if (sheetCopyBtn) sheetCopyBtn.disabled = stickerState.locked || !stickerState.objects.length;
+  if (tab && tab.classList.contains("is-done") !== !!stickerState.objects.length) renderSheetTabs();
 }
 
 function bindEditorEvents() {
@@ -1743,7 +1774,6 @@ function bindEditorEvents() {
     const tab = e.target.closest("[data-sheet]");
     if (tab) switchSheet(Number(tab.dataset.sheet));
   });
-  sheetCopyBtn?.addEventListener("click", copySheetToOthers);
 
   renderLibraryCats();
   renderLibrary();
@@ -1760,6 +1790,7 @@ function bindEditorEvents() {
       }
       setToolPanelCollapsed(false);
       setActiveToolTab(tab.dataset.toolTarget);
+      requestAnimationFrame(revealCanvas);
     });
   });
 
@@ -1767,10 +1798,9 @@ function bindEditorEvents() {
     setToolPanelCollapsed(!toolDockEl?.classList.contains("is-collapsed"));
   });
 
-  placeCanvasPill();
   syncToolToggle();
   mobileMq.addEventListener?.("change", () => {
-    placeCanvasPill();
+    if (!mobileMq.matches) setToolPanelCollapsed(false);
     if (currentStep === "editor") resizeEditorCanvas();
   });
 

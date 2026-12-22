@@ -28,6 +28,7 @@ function renderConfirmStep() {
   const sheets = getAllSheets();
 
   if (confirmOrderNoEl) confirmOrderNoEl.textContent = getOrderNo() || "-";
+  byId("confirmPaperLabel").textContent = hasCardOrder() ? "상품" : "용지";
   if (confirmPaperEl) {
     // 모바일에서는 용지 이름(A3)만 보이고 크기는 숨겨서 한 줄에 들어가게
     const paper = STICKER_PAPERS[sheets[0]?.paper];
@@ -35,19 +36,21 @@ function renderConfirmStep() {
       getTotalQty() > 1
         ? escapeHtml(getQtySummary())
         : paper
-          ? `${paper.key}<span class="stkConfirmSub"> (${mmToCmText(paper.w)} × ${mmToCmText(paper.h)}cm)</span>`
+          ? `${paper.name}<span class="stkConfirmSub"> (${getPaperSizeText(paper)})</span>`
           : "-";
   }
   if (confirmCountEl) confirmCountEl.textContent = `${getTotalStickerCount()}개`;
 
   if (confirmSheetsEl) {
     confirmSheetsEl.classList.toggle("is-multi", sheets.length > 1);
+    confirmSheetsEl.classList.toggle("is-wrap", hasCardOrder());
+    confirmSheetsEl.style.setProperty("--confirm-cols", getConfirmCols(sheets.length));
     confirmSheetsEl.innerHTML = sheets
       .map(
         (sheet, i) => `
           <figure class="stkConfirmSheet">
             <canvas data-confirm-sheet="${i}"></canvas>
-            ${sheets.length > 1 || getSheetCopies() > 1 ? `<figcaption>${escapeHtml(getSheetLabel(i))}</figcaption>` : ""}
+            ${sheets.length > 1 || getSheetCopies(i) > 1 ? `<figcaption>${escapeHtml(getSheetLabel(i))}</figcaption>` : ""}
           </figure>
         `,
       )
@@ -63,6 +66,11 @@ function renderConfirmStep() {
   requestAnimationFrame(drawConfirmPreview);
 }
 
+// PC에서 한 줄에 보여줄 시안 수 - 마그넷 / 포토카드가 있으면 시안이 많아서 4개씩 줄을 바꿈
+function getConfirmCols(count) {
+  return hasCardOrder() ? Math.min(4, count) : count;
+}
+
 function drawConfirmPreview() {
   if (!confirmSheetsEl || currentStep !== "confirm") return;
 
@@ -70,10 +78,11 @@ function drawConfirmPreview() {
   const wrapW = confirmSheetsEl.clientWidth;
   if (!wrapW || !sheets.length) return;
 
-  // PC 여러 장: 한 줄을 장 수만큼 나눔 / 모바일: 한 장이 화면 너비 전체 (옆으로 넘김)
+  // PC 여러 장: 한 줄을 장 수(카드 상품은 최대 4개)만큼 나눔 / 모바일: 한 장이 화면 너비 전체 (옆으로 넘김)
   const gap = 16;
   const slider = confirmMq.matches;
-  const slotW = slider || sheets.length === 1 ? wrapW : (wrapW - gap * (sheets.length - 1)) / sheets.length;
+  const cols = getConfirmCols(sheets.length);
+  const slotW = slider || cols === 1 ? wrapW : (wrapW - gap * (cols - 1)) / cols;
   const maxH = Math.max(320, window.innerHeight * 0.7);
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
 
@@ -81,11 +90,12 @@ function drawConfirmPreview() {
     const canvas = confirmSheetsEl.querySelector(`[data-confirm-sheet="${i}"]`);
     if (!canvas) return;
 
-    const paper = getPaper(sheet.paper);
-    const pxPerMm = Math.min(slotW / paper.w, maxH / paper.h);
-    const cssW = Math.floor(paper.w * pxPerMm);
-    const cssH = Math.floor(paper.h * pxPerMm);
+    const view = getViewRect(getPaper(sheet.paper));
+    const pxPerMm = Math.min(slotW / view.w, maxH / view.h);
+    const cssW = Math.floor(view.w * pxPerMm);
+    const cssH = Math.floor(view.h * pxPerMm);
 
+    canvas.classList.toggle("is-framed", !!getPaper(sheet.paper).frame);
     canvas.style.width = `${cssW}px`;
     canvas.style.height = `${cssH}px`;
     canvas.width = Math.round(cssW * dpr);
@@ -133,8 +143,8 @@ function showConfirmModal(extraClass = "") {
 
 function getConfirmSummaryText() {
   const sheets = getAllSheets();
-  const lines = [`용지: ${getTotalQty() > 1 ? getQtySummary() : getPaperLabel(sheets[0]?.paper)}`];
-  if (getTotalQty() > 1) lines.push(`시안: ${isSameDesign() ? "모든 장 같은 시안" : `장마다 다른 시안 ${sheets.length}개`}`);
+  const lines = [`${hasCardOrder() ? "상품" : "용지"}: ${getTotalQty() > 1 ? getQtySummary() : getPaperLabel(sheets[0]?.paper)}`];
+  if (getTotalQty() > 1) lines.push(`시안: ${getDesignModeText()}${sheets.length > 1 ? ` (시안 ${sheets.length}개)` : ""}`);
   lines.push(`배치한 스티커: ${getTotalStickerCount()}개`);
   return lines.join("\n");
 }
@@ -148,7 +158,7 @@ function openConfirmModal() {
 ${getConfirmSummaryText()}
 
 시안 확정 후에는 수정이 어려울 수 있습니다.
-배치한 위치와 크기(cm)를 다시 한 번 확인해주세요.
+배치한 위치와 크기를 다시 한 번 확인해주세요.
 
 확정을 누르면 시안이 접수됩니다.
 접수된 시안은 담당자가 검토 후 이메일로 안내드릴 예정입니다.

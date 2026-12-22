@@ -49,7 +49,7 @@
                 <span class="orderLabel">주문번호</span>
                 <span class="orderNumber" id="orderBarNo">-</span>
                 <span class="orderDivider">|</span>
-                <span id="draftPaper">용지 미선택</span>
+                <span id="draftPaper">상품 미선택</span>
             </div>
         </div>
     </div>
@@ -59,7 +59,7 @@
             <button class="wizardStep stepChip is-active" data-step-chip="info" type="button">
                 <span class="wizardStepNo">1</span>
                 <strong>주문정보</strong>
-                <small>용지 선택</small>
+                <small>상품 선택</small>
             </button>
             <button class="wizardStep stepChip" data-step-chip="editor" type="button">
                 <span class="wizardStepNo">2</span>
@@ -82,7 +82,7 @@
                     <button class="ghostBtn miniStepBtn btn btn-outline-secondary" disabled="" type="button">이전</button>
                     <div class="stepTitleBlock">
                         <h2 class="h5 fw-bold mb-1">주문정보 입력</h2>
-                        <p class="text-muted small">주문정보 입력 후 구매하신 용지 사이즈와 수량을 선택해 주세요.</p>
+                        <p class="text-muted small">주문정보 입력 후 구매하신 상품과 수량을 선택해 주세요.</p>
                     </div>
                     <button class="confirmBtn miniStepBtn btn btn-warning fw-bold w-100" id="btnGoEditor"
                         type="button">다음</button>
@@ -120,28 +120,28 @@
                         </div>
                         <div class="optionSelectGuide">
                             <label class="form-label">주문 옵션 선택 *</label>
-                            <p>구매하신 <b>용지 사이즈</b>와 <b>수량</b>을 선택해 주세요. (장마다 다른 시안은 최대 9장, 모든 장 같은 시안은 수량 제한 없음)</p>
+                            <p>구매하신 <b>상품</b>과 <b>수량</b>을 선택해 주세요. 포토마그넷과 포토카드는 1개 주문하면 4개(1세트)가 제작돼요.<br />다른 시안은 스티커 최대 9장, 포토마그넷·포토카드 합쳐 최대 20개까지이고, 같은 시안은 수량 제한이 없어요.</p>
                         </div>
-                        <div aria-label="용지 사이즈별 수량" class="stkPaperOptions" id="paperOptions" role="group">
+                        <div aria-label="상품별 수량" class="stkPaperOptions" id="paperOptions" role="group">
                             <!-- sticker-order.js에서 STICKER_PAPERS 기준으로 생성 -->
                         </div>
                         <div class="fieldErr" data-err="paper" id="paperErr"></div>
-                        <!-- 2장 이상일 때: 시안 방식 -->
+                        <!-- 2장 이상일 때: 시안 방식 (문구는 sticker-order.js에서 상품에 맞게 바꿈) -->
                         <div class="stkDesignMode" hidden id="designModeBox">
-                            <label class="form-label">시안 방식 *</label>
+                            <div class="form-label">시안 방식 *</div>
                             <div aria-label="시안 방식" class="stkModeOptions" role="radiogroup">
                                 <label class="stkModeOption">
                                     <input name="designMode" type="radio" value="same" />
                                     <span class="stkRadioDot" aria-hidden="true"></span>
-                                    <span class="stkModeText"><b>모든 장 같은 시안</b><small>시안 1개를 만들어 모든 장에 똑같이 인쇄해요.</small></span>
+                                    <span class="stkModeText"><b>전체 같은 시안</b><small>시안 1개를 만들어 모든 장에 똑같이 인쇄해요.</small></span>
                                 </label>
                                 <label class="stkModeOption">
                                     <input name="designMode" type="radio" value="each" />
                                     <span class="stkRadioDot" aria-hidden="true"></span>
-                                    <span class="stkModeText"><b>장마다 다른 시안</b><small>장마다 따로 만들어요. 위쪽 탭으로 장을 바꿔가며 편집해요.</small></span>
+                                    <span class="stkModeText"><b>전체 다른 시안</b><small>장마다 따로 만들어요. 위쪽 번호로 장을 바꿔가며 편집해요.</small></span>
                                 </label>
                             </div>
-                            <p class="stkMuted" hidden id="designModeNote">용지 사이즈가 서로 달라서 장마다 따로 만들어요.</p>
+                            <p class="stkMuted" hidden id="designModeNote"></p>
                         </div>
                     </div>
                     <div class="stepInfoActions">
@@ -157,7 +157,8 @@
                         type="button">이전</button>
                     <div class="stepTitleBlock">
                         <h2 class="h5 fw-bold mb-1">시안 제작</h2>
-                        <p class="text-muted small">스티커를 cm 단위로 크기를 정해 용지 안전선 안에 배치해 주세요.</p>
+                        <span class="stkSheetCount" data-sheet-count hidden></span>
+                        <p class="text-muted small" id="editorGuide">스티커를 cm 단위로 크기를 정해 용지 안전선 안에 배치해 주세요.</p>
                     </div>
                     <button class="confirmBtn miniStepBtn btn btn-warning fw-bold w-100" id="btnGoConfirm"
                         type="button">다음</button>
@@ -178,15 +179,15 @@
                     <div class="stkEditorWrap">
                         <div class="stkCanvasCol">
                             <div class="stkPill" id="canvasPill">
-                                <!-- 장마다 다른 시안일 때: 장 전환 탭 -->
+                                <!-- 전체 다른 시안일 때: 상품별 시안 번호 -->
                                 <div class="stkSheetBar" hidden id="sheetBar">
-                                    <div aria-label="편집할 장" class="stkSheetTabs" id="sheetTabs" role="tablist"></div>
-                                    <button class="stkPillBtn" disabled id="sheetCopyBtn" title="지금 시안을 다른 장에 똑같이 복사" type="button"><span class="stkSheetCopyLong">다른 장에 </span>복사</button>
+                                    <div aria-label="편집할 시안" class="stkSheetTabs" id="sheetTabs" role="tablist"></div>
                                 </div>
-                                <span class="stkTag">용지</span><b id="paperText">-</b>
+                                <span class="stkTag" id="paperTag">용지</span><b id="paperText">-</b>
+                                <span class="stkSheetCount" data-sheet-count hidden id="sheetCount"></span>
                                 <div class="stkPillActions">
-                                    <button class="stkPillBtn" disabled id="undoBtn" title="뒤로가기 (Ctrl+Z)" type="button">
-                                        <span aria-hidden="true">↶</span> 뒤로가기
+                                    <button aria-label="뒤로가기" class="stkPillBtn" disabled id="undoBtn" title="뒤로가기 (Ctrl+Z)" type="button">
+                                        <span aria-hidden="true">↶</span> <span class="stkUndoText">뒤로가기</span>
                                     </button>
                                     <button class="stkPillBtn stkPillBtnDanger" disabled id="resetBtn" type="button">초기화</button>
                                 </div>
@@ -198,9 +199,9 @@
                         </div>
 
                         <div class="stkToolCol">
-                            <!-- 도구 탭 + 패널 (모바일에서는 캔버스 위로 올라가 상단 고정) -->
+                            <!-- 도구 탭 + 패널 (모바일에서는 화면 아래에 고정) -->
                             <div class="stkToolDock" id="toolDock">
-                                <!-- 선택한 스티커 크기 (모바일에서는 탭 아래 한 줄로 간단히 고정) -->
+                                <!-- 선택한 스티커 크기 (모바일에서는 선택했을 때만 도구 탭 위에 표시) -->
                                 <div class="stkPanel stkSelPanel" hidden id="selPanel">
                                     <div class="stkPanelHead">
                                         <b id="selTitle">선택한 스티커</b>
@@ -234,22 +235,22 @@
                                             <button aria-label="세로 간격 균등 (3개 이상)" class="stkAlignBtn" data-align="distY" title="세로 간격 균등 (3개 이상)" type="button"><svg aria-hidden="true" fill="currentColor" viewBox="0 0 16 16"><rect x="4" y="1" width="8" height="3" rx="0.5" /><rect x="4" y="6.5" width="8" height="3" rx="0.5" /><rect x="4" y="12" width="8" height="3" rx="0.5" /><line x1="8" y1="4.5" x2="8" y2="6" stroke="currentColor" stroke-width="1.5" /><line x1="8" y1="10" x2="8" y2="11.5" stroke="currentColor" stroke-width="1.5" /></svg></button>
                                         </div>
                                         <div class="stkBtnRow">
-                                            <button class="btn btn-outline-secondary" id="selDupBtn" type="button">복제</button>
-                                            <button class="btn btn-outline-danger" id="selDelBtn" type="button">삭제</button>
+                                            <button class="btn btn-outline-secondary" id="selDupBtn" title="복제" type="button"><svg aria-hidden="true" class="stkBtnIcon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><rect height="12" rx="2.5" width="12" x="8" y="8" /><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" /></svg><span class="stkBtnText">복제</span></button>
+                                            <button class="btn btn-outline-danger" id="selDelBtn" title="삭제" type="button"><svg aria-hidden="true" class="stkBtnIcon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" /></svg><span class="stkBtnText">삭제</span></button>
                                         </div>
                                     </div>
                                 </div>
 
                                 <div aria-label="시안 제작 도구" class="stkTabRow" role="tablist">
-                                    <button class="stkTab is-active" data-tool-target="toolUpload" type="button">이미지</button>
-                                    <button class="stkTab" data-tool-target="toolLibrary" type="button">스티커</button>
-                                    <button class="stkTab" data-tool-target="toolText" type="button">텍스트</button>
-                                    <button class="stkTab" data-tool-target="toolFill" type="button">자동 배치</button>
+                                    <button class="stkTab is-active" data-tool-target="toolUpload" type="button"><svg aria-hidden="true" class="stkTabIcon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><rect height="16" rx="3" width="18" x="3" y="4" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="M4 18l5.5-5.5 4 4 2.5-2.5 4 4" /></svg>이미지</button>
+                                    <button class="stkTab" data-tool-target="toolLibrary" type="button"><svg aria-hidden="true" class="stkTabIcon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2M9 9.5v.01M15 9.5v.01" /></svg>스티커</button>
+                                    <button class="stkTab" data-tool-target="toolText" type="button"><svg aria-hidden="true" class="stkTabIcon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9.5 19h5" /></svg>텍스트</button>
+                                    <button class="stkTab" data-tool-target="toolFill" type="button"><svg aria-hidden="true" class="stkTabIcon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><rect height="7" rx="1.5" width="7" x="4" y="4" /><rect height="7" rx="1.5" width="7" x="13" y="4" /><rect height="7" rx="1.5" width="7" x="4" y="13" /><rect height="7" rx="1.5" width="7" x="13" y="13" /></svg>자동 배치</button>
                                 </div>
 
                                 <!-- 이미지 업로드 -->
                                 <div class="stkPanel stkToolPanel is-active" id="toolUpload">
-                                    <p class="stkMuted">이미지 실제 크기(DPI 기준) 그대로 용지 안전선 안에 배치됩니다.<br />배치한 뒤 캔버스나 선택한 스티커 칸에서 크기를 바꿀 수 있어요.</p>
+                                    <p class="stkMuted" id="uploadGuide">이미지 실제 크기(DPI 기준) 그대로 용지 안전선 안에 배치됩니다.<br />배치한 뒤 캔버스나 선택한 스티커 칸에서 크기를 바꿀 수 있어요.</p>
                                     <!-- 업로드 버튼 옆에 안내 칩 (모바일에서 패널 높이를 줄이려고 한 줄로) -->
                                     <div class="stkUploadRow">
                                         <button class="btn btn-dark fw-bold" id="fileBtn" type="button">이미지 업로드</button>
@@ -322,7 +323,7 @@
                     </div>
                     <dl class="stkConfirmInfo">
                         <div><dt>주문번호</dt><dd id="confirmOrderNo">-</dd></div>
-                        <div><dt>용지</dt><dd id="confirmPaper">-</dd></div>
+                        <div><dt id="confirmPaperLabel">용지</dt><dd id="confirmPaper">-</dd></div>
                         <div><dt><span class="stkConfirmSub">배치한 </span>스티커</dt><dd id="confirmCount">-</dd></div>
                     </dl>
                     <p class="stkMuted stkConfirmNote">실제 제작 시 CMYK 기준으로 인쇄되어 화면과 색감이 다를 수 있어요.</p>
@@ -334,7 +335,7 @@
     <footer class="footer">
         <div class="footerInner">
             <div class="footerLeft">
-                © 2026 KidiKidi <span class="footerVersion">v1.2.6</span>
+                © 2026 KidiKidi <span class="footerVersion">v1.3.0</span>
             </div>
             <div class="footerRight">
                 본 제작 시스템 및 디자인 툴은 KidiKidi의 자산입니다.<br />

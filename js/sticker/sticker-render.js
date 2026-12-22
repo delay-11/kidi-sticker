@@ -41,8 +41,14 @@ function getPaper(key = stickerState.paper) {
 
 function getSafeRect(key = stickerState.paper) {
   const paper = getPaper(key);
-  const m = STICKER_SAFE_MARGIN_MM;
+  const m = paper.safe;
   return { x: m, y: m, w: paper.w - m * 2, h: paper.h - m * 2 };
+}
+
+// 화면에 보여줄 범위 (mm, 인쇄영역 왼쪽 위 = 0,0) - 보통은 용지 그대로, frame이 있으면 상품 전체
+function getViewRect(paper = getPaper()) {
+  if (!paper.frame) return { x: 0, y: 0, w: paper.w, h: paper.h };
+  return { x: 0, y: -paper.frame.top, w: paper.w, h: paper.frame.h };
 }
 
 function mmToCmText(mm, digits = 1) {
@@ -52,7 +58,13 @@ function mmToCmText(mm, digits = 1) {
 function getPaperLabel(key = stickerState.paper) {
   if (!STICKER_PAPERS[key]) return "-";
   const paper = getPaper(key);
-  return `${key} (${mmToCmText(paper.w)} × ${mmToCmText(paper.h)}cm)`;
+  return `${paper.name} (${getPaperSizeText(paper)})`;
+}
+
+// 스티커 용지는 cm, 마그넷 / 포토카드는 mm로 표시
+function getPaperSizeText(paper) {
+  if (paper.frame) return `전체 ${paper.frame.w} × ${paper.frame.h}mm, 인쇄영역 ${paper.w} × ${paper.h}mm`;
+  return paper.card ? `${paper.w} × ${paper.h}mm` : `${mmToCmText(paper.w)} × ${mmToCmText(paper.h)}cm`;
 }
 
 /* =========================================================
@@ -102,7 +114,15 @@ function isObjectInsideSafe(obj, key = stickerState.paper) {
   );
 }
 
+// 마그넷 / 포토카드는 가장자리까지 채우는 상품이라, 완전히 밖으로 나가 안 보이는 것만 찾음
 function getOutOfSafeObjects() {
+  const paper = getPaper();
+  if (paper.card) {
+    return stickerState.objects.filter((obj) => {
+      const b = getObjectBounds(obj);
+      return b.maxX <= 0 || b.maxY <= 0 || b.minX >= paper.w || b.minY >= paper.h;
+    });
+  }
   return stickerState.objects.filter((obj) => !isObjectInsideSafe(obj));
 }
 
@@ -120,7 +140,8 @@ function getObjectBounds(obj) {
 
 // 회전한 스티커가 안전선 밖으로 나가지 않도록 위치만 안쪽으로 밀어 넣음
 function nudgeObjectIntoSafe(obj) {
-  const safe = getSafeRect();
+  const paper = getPaper();
+  const safe = paper.card ? { x: 0, y: 0, w: paper.w, h: paper.h } : getSafeRect();
   const b = getObjectBounds(obj);
   const bw = b.maxX - b.minX;
   const bh = b.maxY - b.minY;
@@ -233,6 +254,8 @@ function getGapPairs(objects = stickerState.objects, near = STICKER_MIN_GAP_MM, 
 }
 
 function getGapViolations(objects = stickerState.objects) {
+  // 마그넷 / 포토카드는 그림을 겹쳐서 꾸미므로 간격 제한 없음
+  if (getPaper().card) return [];
   return getGapPairs(objects, STICKER_MIN_GAP_MM);
 }
 
@@ -279,7 +302,21 @@ function renderStickerSheet(targetCtx, pxPerMm, opts = {}) {
   const pw = paper.w * pxPerMm;
   const ph = paper.h * pxPerMm;
 
+  // 화면 / 미리보기에서만 상품 전체를 표시 (첨부 파일은 인쇄영역만)
+  const framed = !!(opts.guides && paper.frame);
+
   targetCtx.save();
+  if (framed) {
+    const view = getViewRect(paper);
+    targetCtx.clearRect(0, 0, view.w * pxPerMm, view.h * pxPerMm);
+    targetCtx.translate(-view.x * pxPerMm, -view.y * pxPerMm);
+    drawCardFrame(targetCtx, pxPerMm, paper);
+    // 인쇄영역 밖으로 넘친 그림은 인쇄되지 않으므로 보이지 않게
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.rect(0, 0, pw, ph);
+    targetCtx.clip();
+  }
   targetCtx.clearRect(0, 0, pw, ph);
 
   if (opts.background) {
@@ -310,11 +347,39 @@ function renderStickerSheet(targetCtx, pxPerMm, opts = {}) {
     targetCtx.restore();
   });
 
+  if (framed) targetCtx.restore();
   if (opts.guides) drawSheetGuides(targetCtx, pxPerMm, opts);
   if (opts.selection) drawSelection(targetCtx, pxPerMm, opts);
   // 간격 표시는 선택 핸들 위에 (거리 숫자가 가려지지 않게)
   if (opts.gaps) drawGapGuides(targetCtx, pxPerMm, opts);
 
+  targetCtx.restore();
+}
+
+// 상품에서 인쇄 안 되는 부분 (회색 빗금)
+function drawCardFrame(targetCtx, pxPerMm, paper) {
+  const view = getViewRect(paper);
+  const x = view.x * pxPerMm;
+  const y = view.y * pxPerMm;
+  const w = view.w * pxPerMm;
+  const h = view.h * pxPerMm;
+
+  targetCtx.save();
+  targetCtx.beginPath();
+  if (typeof targetCtx.roundRect === "function") targetCtx.roundRect(x, y, w, h, 4 * pxPerMm);
+  else targetCtx.rect(x, y, w, h);
+  targetCtx.clip();
+  targetCtx.fillStyle = "#e3e5ea";
+  targetCtx.fillRect(x, y, w, h);
+
+  targetCtx.strokeStyle = "#d3d6de";
+  targetCtx.lineWidth = 0.5 * pxPerMm;
+  targetCtx.beginPath();
+  for (let d = -h; d < w; d += 3 * pxPerMm) {
+    targetCtx.moveTo(x + d, y + h);
+    targetCtx.lineTo(x + d + h, y);
+  }
+  targetCtx.stroke();
   targetCtx.restore();
 }
 
@@ -342,9 +407,17 @@ function drawSheetGuides(targetCtx, pxPerMm, opts = {}) {
   }
 
   targetCtx.save();
-  targetCtx.strokeStyle = "#c5cad6";
-  targetCtx.lineWidth = 1 * lw;
-  targetCtx.strokeRect(0.5 * lw, 0.5 * lw, paper.w * pxPerMm - lw, paper.h * pxPerMm - lw);
+  // 상품보다 인쇄영역이 작으면 인쇄영역을 사이트 대표 초록색(css/base.css의 --acc)으로 강조
+  const edge = paper.frame ? 2 * lw : 1 * lw;
+  targetCtx.strokeStyle = paper.frame ? "#7bcb84" : "#c5cad6";
+  targetCtx.lineWidth = edge;
+  targetCtx.strokeRect(edge / 2, edge / 2, paper.w * pxPerMm - edge, paper.h * pxPerMm - edge);
+
+  // 마그넷 / 포토카드는 가장자리까지 인쇄하므로 안전선 없음
+  if (paper.card) {
+    targetCtx.restore();
+    return;
+  }
 
   targetCtx.strokeStyle = "#e5484d";
   targetCtx.lineWidth = 1.5 * lw;
@@ -428,6 +501,7 @@ function drawGapLine(targetCtx, pxPerMm, pair, color, lw) {
 }
 
 function drawGapGuides(targetCtx, pxPerMm, opts = {}) {
+  if (getPaper().card) return;
   const lw = opts.lineScale || 1;
   const violations = getGapViolations();
   const tooClose = new Set();
@@ -483,7 +557,7 @@ function getHandleLocalPositions(obj, pxPerMm) {
   const rotOffset = SELECTION_ROTATE_OFFSET_PX / pxPerMm;
   const delOffset = (SELECTION_DELETE_PX * 0.9) / pxPerMm;
 
-  return {
+  const handles = {
     nw: { x: -hw, y: -hh },
     ne: { x: hw, y: -hh },
     se: { x: hw, y: hh },
@@ -491,6 +565,23 @@ function getHandleLocalPositions(obj, pxPerMm) {
     rot: { x: 0, y: -hh - rotOffset },
     del: { x: hw + delOffset, y: -hh - delOffset },
   };
+
+  // 포토마그넷 / 포토카드는 꽉 채운 사진의 모서리가 화면 밖에 있으므로, 핸들을 화면 안쪽 가장자리에 표시
+  if (getPaper().card) {
+    ["nw", "ne", "se", "sw", "rot"].forEach((key) => {
+      handles[key] = clampHandleToView(obj, handles[key], 10 / pxPerMm);
+    });
+  }
+  return handles;
+}
+
+function clampHandleToView(obj, local, inset) {
+  const view = getViewRect();
+  const cos = Math.cos(obj.rot || 0);
+  const sin = Math.sin(obj.rot || 0);
+  const x = obj.cx + local.x * cos - local.y * sin;
+  const y = obj.cy + local.x * sin + local.y * cos;
+  return toObjectLocal(obj, clamp(x, view.x + inset, view.x + view.w - inset), clamp(y, view.y + inset, view.y + view.h - inset));
 }
 
 function drawMultiSelection(targetCtx, pxPerMm, lw = 1) {
@@ -581,6 +672,9 @@ function drawSelection(targetCtx, pxPerMm, opts = {}) {
 
   targetCtx.restore();
 
+  // 포토마그넷 / 포토카드는 크기 숫자를 표시하지 않음
+  if (getPaper().card) return;
+
   // 크기 라벨 (회전과 무관하게 항상 수평으로, 스티커 아래쪽에 표시)
   const b = getObjectBounds(obj);
   const label = `${mmToCmText(obj.w)} × ${mmToCmText(obj.h)} cm`;
@@ -594,6 +688,8 @@ function drawSelection(targetCtx, pxPerMm, opts = {}) {
   let lx = ((b.minX + b.maxX) / 2) * s - tw / 2 - padX;
   let ly = b.maxY * s + 8 * lw;
   if (ly + boxH > paperPxH) ly = b.minY * s - boxH - 8 * lw;
+  // 위아래 모두 자리가 없으면(꽉 채운 이미지) 아래쪽 안에 표시 - 위쪽 안내 문구와 겹치지 않게
+  if (ly < 0) ly = paperPxH;
   lx = clamp(lx, 2 * lw, paperPxW - tw - padX * 2 - 2 * lw);
   ly = clamp(ly, 2 * lw, paperPxH - boxH - 2 * lw);
 

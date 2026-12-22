@@ -1701,67 +1701,47 @@ function onSheetsChanged() {
 }
 
 /* =========================================================
- * 장 전환 탭 (전체 다른 시안일 때)
- * - 탭에 체크 표시: 스티커를 배치한 장
+ * 시안 목록 (전체 다른 시안일 때) - 상품 이름은 한 번만 쓰고 번호로 전환
+ * - 초록 번호: 스티커를 배치한 시안 / 검정 번호: 지금 편집 중인 시안
 ========================================================= */
 const sheetBarEl = byId("sheetBar");
 const sheetTabsEl = byId("sheetTabs");
-const sheetCopyBtn = byId("sheetCopyBtn");
-const sheetPickerEl = byId("sheetPicker");
-const sheetSelectEl = byId("sheetSelect");
+const sheetCountEl = byId("sheetCount");
 
 function renderSheetTabs() {
   const sheets = stickerState.sheets;
   const show = sheets.length > 1;
   if (sheetBarEl) sheetBarEl.hidden = !show;
+  if (sheetCountEl) sheetCountEl.hidden = !show;
   if (!show || !sheetTabsEl) return;
 
   commitCurrentSheet();
-  sheetTabsEl.innerHTML = sheets
-    .map((sheet, i) => {
-      const on = i === stickerState.sheetIndex;
-      const done = sheetHasStickers(sheet) ? '<span class="stkSheetDone" aria-label="배치함">✓</span>' : "";
-      return `<button aria-selected="${on}" class="stkSheetTab${on ? " is-active" : ""}" data-sheet="${i}" role="tab" type="button">${getSheetTabText(sheet, i)}${done}</button>`;
+  sheetTabsEl.innerHTML = getPaperKinds()
+    .map((key) => {
+      const tabs = sheets.map((sheet, i) => (sheet.paper === key ? getSheetTabHtml(sheet, i) : "")).join("");
+      return `<div class="stkSheetGroup" role="presentation"><b class="stkSheetName">${escapeHtml(getPaper(key).name)}</b>${tabs}</div>`;
     })
     .join("");
-  renderSheetPicker();
-  syncSheetCopyBtn();
+  if (sheetCountEl) sheetCountEl.textContent = `완료 ${sheets.filter(sheetHasStickers).length}/${sheets.length}`;
+  scrollToActiveSheetTab();
 }
 
-// 모바일에서 시안이 많을 때 쓰는 이전 / 목록 / 다음 (목록의 ✓는 배치한 시안)
-function renderSheetPicker() {
-  if (!sheetPickerEl || !sheetSelectEl) return;
-  const sheets = stickerState.sheets;
-  const index = stickerState.sheetIndex;
-
-  sheetBarEl.classList.toggle("is-many", sheets.length > STICKER_MOBILE_TAB_LIMIT);
-  sheetSelectEl.innerHTML = sheets
-    .map((sheet, i) => `<option value="${i}">${escapeHtml(getSheetLabel(i))}${sheetHasStickers(sheet) ? " ✓" : ""}</option>`)
-    .join("");
-  sheetSelectEl.value = String(index);
-  sheetPickerEl.querySelector('[data-sheet-step="-1"]').disabled = index <= 0;
-  sheetPickerEl.querySelector('[data-sheet-step="1"]').disabled = index >= sheets.length - 1;
-  byId("sheetCount").textContent = `완료 ${sheets.filter(sheetHasStickers).length}/${sheets.length}`;
-}
-
-function getSheetTabText(sheet, index) {
+function getSheetTabHtml(sheet, index) {
+  const on = index === stickerState.sheetIndex;
+  const done = sheetHasStickers(sheet);
   const copies = getSheetCopies(index);
-  const { name } = getPaper(sheet.paper);
-  if (copies > 1) return `${name} <small>× ${copies}${getPieceUnit(sheet.paper)}</small>`;
-  const { no } = getSheetOrder(index);
-  return isCardPaper(sheet.paper) ? `${name} <small>${no}번</small>` : `${no}장 <small>${name}</small>`;
+  const text = copies > 1 ? `${copies}${getPieceUnit(sheet.paper)}` : getSheetOrder(index).no;
+  const label = escapeHtml(`${getSheetLabel(index)}${done ? " (완료)" : ""}`);
+  return `<button aria-label="${label}" aria-selected="${on}" class="stkSheetTab${on ? " is-active" : ""}${done ? " is-done" : ""}" data-sheet="${index}" role="tab" title="${label}" type="button">${text}</button>`;
 }
 
-// 복사는 같은 상품끼리만 (스티커 용지 → 마그넷처럼 크기가 크게 다른 상품에는 복사하지 않음)
-function getCopyTargets() {
-  const { group } = getPaper();
-  return stickerState.sheets.filter((s, i) => i !== stickerState.sheetIndex && getPaper(s.paper).group === group);
-}
-
-function syncSheetCopyBtn() {
-  if (!sheetCopyBtn) return;
-  sheetCopyBtn.hidden = !getCopyTargets().length;
-  sheetCopyBtn.disabled = stickerState.locked || !stickerState.objects.length;
+// 모바일은 한 줄로 옆으로 넘기므로 지금 시안 번호가 가운데 보이게
+function scrollToActiveSheetTab() {
+  const tab = sheetTabsEl?.querySelector(".stkSheetTab.is-active");
+  if (!tab) return;
+  const box = sheetTabsEl.getBoundingClientRect();
+  const rect = tab.getBoundingClientRect();
+  sheetTabsEl.scrollLeft += rect.left + rect.width / 2 - (box.left + box.width / 2);
 }
 
 function switchSheet(index) {
@@ -1780,40 +1760,10 @@ function switchSheet(index) {
   if (currentStep === "confirm") renderConfirmStep();
 }
 
-// 지금 장의 시안을 다른 모든 장에 복사 (용지가 다르면 용지 중앙 기준으로 옮김)
-function copySheetToOthers() {
-  if (stickerState.locked || !stickerState.objects.length) return;
-
-  const sheets = getAllSheets();
-  const current = sheets[stickerState.sheetIndex];
-  const others = getCopyTargets();
-  const unit = getPieceUnit(current.paper);
-  const filled = others.filter(sheetHasStickers).length;
-
-  const run = () => {
-    stickerState.sheets = sheets.map((s) => (others.includes(s) ? cloneSheet(current, s.paper) : s));
-    renderSheetTabs();
-    refreshEditor();
-    const out = stickerState.sheets.filter((s) => getPaper(s.paper).group === getPaper().group).filter((s) => withSheet(s, () => getOutOfSafeObjects().length)).length;
-    showToast(
-      out
-        ? `다른 장에 복사했어요. 용지가 작아서 안전선 밖으로 나간 장이 ${out}개 있어요.`
-        : `다른 ${others.length}${unit}에 똑같이 복사했어요. 하나씩 조금씩 바꿀 수 있어요.`,
-      out ? "warn" : "ok",
-      2800,
-    );
-  };
-
-  if (!filled) {
-    run();
-    return;
-  }
-  askConfirm(`이미 만든 다른 시안 ${filled}개가 지금 시안으로 바뀝니다. 계속할까요?`, "시안 복사").then((ok) => ok && run());
-}
-
 function onEditorShown() {
   syncPaperText();
   requestAnimationFrame(resizeEditorCanvas);
+  requestAnimationFrame(scrollToActiveSheetTab);
 }
 
 function syncEditorControls() {
@@ -1838,11 +1788,10 @@ function setActiveToolTab(targetId) {
   }
 }
 
-// 지금 장에 스티커가 생기거나 없어지면 탭 체크 표시만 갱신
+// 지금 장에 스티커가 생기거나 없어지면 완료 표시만 갱신
 function syncSheetTabDone() {
   const tab = sheetTabsEl?.querySelector(`[data-sheet="${stickerState.sheetIndex}"]`);
-  if (tab && !!tab.querySelector(".stkSheetDone") !== !!stickerState.objects.length) renderSheetTabs();
-  syncSheetCopyBtn();
+  if (tab && tab.classList.contains("is-done") !== !!stickerState.objects.length) renderSheetTabs();
 }
 
 function bindEditorEvents() {
@@ -1850,12 +1799,6 @@ function bindEditorEvents() {
     const tab = e.target.closest("[data-sheet]");
     if (tab) switchSheet(Number(tab.dataset.sheet));
   });
-  sheetPickerEl?.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-sheet-step]");
-    if (btn) switchSheet(stickerState.sheetIndex + Number(btn.dataset.sheetStep));
-  });
-  sheetSelectEl?.addEventListener("change", () => switchSheet(Number(sheetSelectEl.value)));
-  sheetCopyBtn?.addEventListener("click", copySheetToOthers);
 
   renderLibraryCats();
   renderLibrary();

@@ -178,19 +178,12 @@
                     <div class="stkEditorWrap">
                         <div class="stkCanvasCol">
                             <div class="stkPill" id="canvasPill">
-                                <!-- 전체 다른 시안일 때: 장 전환 탭 -->
+                                <!-- 전체 다른 시안일 때: 상품별 시안 번호 -->
                                 <div class="stkSheetBar" hidden id="sheetBar">
-                                    <div aria-label="편집할 장" class="stkSheetTabs" id="sheetTabs" role="tablist"></div>
-                                    <!-- 모바일에서 시안이 많을 때: 탭 대신 이전 / 목록 / 다음 -->
-                                    <div class="stkSheetPicker" id="sheetPicker">
-                                        <button aria-label="이전 시안" class="stkPillBtn" data-sheet-step="-1" type="button">‹</button>
-                                        <select aria-label="편집할 시안" id="sheetSelect"></select>
-                                        <button aria-label="다음 시안" class="stkPillBtn" data-sheet-step="1" type="button">›</button>
-                                    </div>
-                                    <button class="stkPillBtn" disabled id="sheetCopyBtn" title="지금 시안을 같은 상품의 다른 시안에 똑같이 복사" type="button"><span class="stkSheetCopyLong">다른 장에 </span>복사</button>
+                                    <div aria-label="편집할 시안" class="stkSheetTabs" id="sheetTabs" role="tablist"></div>
                                 </div>
                                 <span class="stkTag" id="paperTag">용지</span><b id="paperText">-</b>
-                                <span class="stkSheetCount" id="sheetCount"></span>
+                                <span class="stkSheetCount" hidden id="sheetCount"></span>
                                 <div class="stkPillActions">
                                     <button class="stkPillBtn" disabled id="undoBtn" title="뒤로가기 (Ctrl+Z)" type="button">
                                         <span aria-hidden="true">↶</span> 뒤로가기

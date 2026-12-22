@@ -67,17 +67,6 @@ function getPaperSizeText(paper) {
   return paper.card ? `${paper.w} × ${paper.h}mm` : `${mmToCmText(paper.w)} × ${mmToCmText(paper.h)}cm`;
 }
 
-// 지금 편집 중인 상품의 크기 표시 단위 (mm: 1단위가 몇 mm인지)
-function getSizeUnit() {
-  return getPaper().card ? { name: "mm", mm: 1 } : { name: "cm", mm: 10 };
-}
-
-function mmToUnitText(mm) {
-  const text = (mm / getSizeUnit().mm).toFixed(1);
-  // mm는 숫자가 길어서 끝의 .0은 뺌 (좁은 모바일 칸에서 잘리지 않게)
-  return getPaper().card ? text.replace(/\.0$/, "") : text;
-}
-
 /* =========================================================
  * 스티커 기하 계산
 ========================================================= */
@@ -666,9 +655,12 @@ function drawSelection(targetCtx, pxPerMm, opts = {}) {
 
   targetCtx.restore();
 
+  // 포토마그넷 / 포토카드는 크기 숫자를 표시하지 않음
+  if (getPaper().card) return;
+
   // 크기 라벨 (회전과 무관하게 항상 수평으로, 스티커 아래쪽에 표시)
   const b = getObjectBounds(obj);
-  const label = `${mmToUnitText(obj.w)} × ${mmToUnitText(obj.h)} ${getSizeUnit().name}`;
+  const label = `${mmToCmText(obj.w)} × ${mmToCmText(obj.h)} cm`;
   targetCtx.save();
   targetCtx.font = `700 ${12 * lw}px Pretendard, system-ui, sans-serif`;
   const tw = targetCtx.measureText(label).width;

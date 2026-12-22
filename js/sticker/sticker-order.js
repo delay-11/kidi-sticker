@@ -470,15 +470,13 @@ function goNextSheetOrConfirm() {
     return;
   }
 
-  const done = stickerState.sheetIndex;
-  if (!validateSheet(done, true)) return;
+  if (!validateSheet(stickerState.sheetIndex, true)) return;
 
   switchSheet(next);
   // 새 시안은 이미지 업로드부터 시작
   setToolPanelCollapsed(false);
   setActiveToolTab("toolUpload");
   window.scrollTo({ top: 0, behavior: "smooth" });
-  showToast(`${getSheetLabel(done)} 완료! 다음은 ${getSheetLabel(next)}이에요.`, "ok", 2000);
 }
 
 // '이전' - 바로 앞 시안으로 (첫 번째 시안이면 주문정보 단계로)

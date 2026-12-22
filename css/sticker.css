@@ -1731,17 +1731,31 @@ body.kidikidiBootstrap[data-step="info"] .stepIntroCard {
 }
 
 @media (max-width: 768px) {
-    /* 포토마그넷 / 포토카드: 크기는 손으로 조절하므로 버튼 4개만 한 줄로 */
-    .stkToolDock .stkSelBody:has(#selFitRow:not([hidden])) .stkSelSize {
+    /* 선택한 스티커 버튼은 아이콘만 (이름은 title / aria-label) */
+    .stkToolDock .stkSelBody .stkBtnText {
         display: none;
     }
 
-    .stkToolDock .stkSelBody:has(#selFitRow:not([hidden])) .stkBtnRow {
-        flex: 1 1 auto;
+    .stkToolDock .stkBtnIcon {
+        display: block;
+        width: 22px;
+        height: 22px;
     }
 
+    .kidikidiBootstrap .stkToolDock .stkSelBody .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 40px;
+        min-height: 40px;
+        padding: 0;
+    }
+
+    /* 포토마그넷 / 포토카드: 아이콘 4개를 한 줄에 고르게 */
+    .stkToolDock .stkSelBody:has(#selFitRow:not([hidden])) .stkBtnRow,
     .stkToolDock .stkSelBody:has(#selFitRow:not([hidden])) .btn {
-        flex: 1 1 auto;
+        flex: 1 1 0;
     }
 }
 
@@ -1888,7 +1902,8 @@ body.kidikidiBootstrap[data-step="info"] .stepIntroCard {
 /* 제목 아래 완료 개수는 모바일에서만 (PC는 시안 번호 아래 줄에 표시) */
 @media (min-width: 769px) {
     .stepTitleBlock .stkSheetCount,
-    .stkTabIcon {
+    .stkTabIcon,
+    .stkBtnIcon {
         display: none;
     }
 }

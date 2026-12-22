@@ -101,7 +101,7 @@ function resizeEditorCanvas() {
 function getMobileReservedHeight() {
   const top = canvasWrapEl.getBoundingClientRect().top + window.scrollY;
   const canvasPad = 8 + 26; // 용지 위 / 아래 여백 (아래는 CMYK 안내 자리)
-  const selRowH = 50;
+  const selRowH = 56;
   return top + canvasPad + (toolTabRowEl?.offsetHeight || 0) + 16 + selRowH;
 }
 
@@ -1105,6 +1105,14 @@ function setFieldValue(el, value) {
   el.value = value;
 }
 
+// 모바일에서는 글자를 숨기고 아이콘만 보이므로 이름은 title / aria-label에도 넣음
+function setSelBtnText(btn, text) {
+  if (!btn) return;
+  btn.querySelector(".stkBtnText").textContent = text;
+  btn.title = text;
+  btn.setAttribute("aria-label", text);
+}
+
 function syncSelectionPanel() {
   const objs = getSelectedObjects();
   const single = objs.length === 1 ? objs[0] : null;
@@ -1113,18 +1121,18 @@ function syncSelectionPanel() {
   if (selPanelEl) selPanelEl.hidden = !objs.length;
   if (selBodyEl) selBodyEl.hidden = !objs.length;
   if (selTitleEl) selTitleEl.textContent = objs.length > 1 ? `스티커 ${objs.length}개 선택됨` : "선택한 스티커";
-  // 여러 개 선택일 때는 크기 칸만 숨김 (선택 없음은 모바일 고정 줄에서 비활성으로 표시)
-  if (selSizeAreaEl) selSizeAreaEl.hidden = objs.length > 1;
+  // 크기 칸은 스티커 용지에서 1개만 선택했을 때 표시 (포토마그넷 / 포토카드는 크기 숫자가 필요 없음)
+  if (selSizeAreaEl) selSizeAreaEl.hidden = objs.length > 1 || isCardPaper();
   if (selAlignRowEl) selAlignRowEl.hidden = objs.length < 2;
   if (selFitRowEl) selFitRowEl.hidden = !single || !isCardPaper();
   alignBtnEls.forEach((btn) => {
     btn.disabled = stickerState.locked || (btn.dataset.align.startsWith("dist") && objs.length < 3);
   });
-  if (selDupBtn) selDupBtn.textContent = objs.length > 1 ? `${objs.length}개 복제` : "복제";
+  setSelBtnText(selDupBtn, objs.length > 1 ? `${objs.length}개 복제` : "복제");
   [selWEl, selHEl].forEach((el) => {
     if (el) el.disabled = !single || stickerState.locked;
   });
-  if (selDelBtn) selDelBtn.textContent = objs.length > 1 ? `${objs.length}개 삭제` : "삭제";
+  setSelBtnText(selDelBtn, objs.length > 1 ? `${objs.length}개 삭제` : "삭제");
 
   if (!single) {
     if (selWEl) selWEl.value = "";
@@ -1133,8 +1141,8 @@ function syncSelectionPanel() {
     return;
   }
 
-  setFieldValue(selWEl, mmToUnitText(single.w));
-  setFieldValue(selHEl, mmToUnitText(single.h));
+  setFieldValue(selWEl, mmToCmText(single.w));
+  setFieldValue(selHEl, mmToCmText(single.h));
 
   const src = stickerState.sources.get(single.sourceId);
   const dpi = src?.kind === "upload" ? Math.round(src.pxW / (single.w / 25.4)) : null;
@@ -1151,7 +1159,7 @@ function applySizeInput(field) {
   const obj = getSelectedObject();
   if (!obj || stickerState.locked) return;
 
-  const v = parseFloat((field === "w" ? selWEl : selHEl)?.value) * getSizeUnit().mm;
+  const v = parseFloat((field === "w" ? selWEl : selHEl)?.value) * 10;
   if (!Number.isFinite(v) || v < STICKER_MIN_SIZE_MM / 2) return;
 
   pushHistoryOnce();
@@ -1654,10 +1662,9 @@ function syncPaperText() {
   syncCardTools();
 }
 
-// 마그넷 / 포토카드일 때 도구 안내 / 단위 바꾸기, 자동 배치 숨김
+// 마그넷 / 포토카드일 때 도구 안내 바꾸기, 자동 배치 숨김
 function syncCardTools() {
   const card = isCardPaper();
-  const unit = getSizeUnit().name;
 
   byId("paperTag").textContent = card ? "상품" : "용지";
   byId("editorGuide").textContent = getPaper().frame
@@ -1668,7 +1675,6 @@ function syncCardTools() {
   byId("uploadGuide").innerHTML = card
     ? `처음 올린 이미지는 ${getPaper().frame ? "인쇄영역에" : "가장자리까지"} 꽉 채워집니다.<br />비율이 다르면 넘치는 부분은 잘려요. 끌어서 보이는 부분을 맞춰주세요.`
     : "이미지 실제 크기(DPI 기준) 그대로 용지 안전선 안에 배치됩니다.<br />배치한 뒤 캔버스나 선택한 스티커 칸에서 크기를 바꿀 수 있어요.";
-  document.querySelectorAll("[data-size-unit]").forEach((unitEl) => (unitEl.textContent = ` (${unit})`));
 
   const fillTab = toolTabEls.find((tab) => tab.dataset.toolTarget === "toolFill");
   if (fillTab) fillTab.hidden = card;

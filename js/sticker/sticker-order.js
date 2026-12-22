@@ -384,7 +384,10 @@ function updateStepButtons() {
   const infoOk = validateOrderInfo(false);
   if (btnGoEditorEl) btnGoEditorEl.disabled = stickerState.locked || !infoOk;
   if (btnGoEditorBottomEl) btnGoEditorBottomEl.disabled = stickerState.locked || !infoOk;
-  if (btnGoConfirmEl) btnGoConfirmEl.disabled = stickerState.locked || !hasAnySticker();
+  if (btnGoConfirmEl) {
+    btnGoConfirmEl.disabled = stickerState.locked || !hasAnySticker();
+    btnGoConfirmEl.textContent = getNextEmptySheet() >= 0 ? "다음 시안" : "다음";
+  }
   if (btnConfirmEl) btnConfirmEl.disabled = stickerState.locked || !hasAnySticker() || !infoOk;
 }
 
@@ -395,52 +398,86 @@ function validateCanConfirm(showMessage = false) {
     return false;
   }
 
-  // 시안마다 스티커 1개 이상 + 전부 안전선 안 (문제가 있는 장으로 바로 이동해서 안내)
+  return getAllSheets().every((_, i) => validateSheet(i, showMessage));
+}
+
+// 시안 1개 검사 - 스티커 1개 이상 + 전부 안전선 안 + 간격 (문제가 있는 장으로 바로 이동해서 안내)
+function validateSheet(i, showMessage = false) {
   const sheets = getAllSheets();
   const multi = sheets.length > 1;
+  const where = multi ? `${isCardPaper(sheets[i].paper) ? getSheetLabel(i) : `${getSheetOrder(i).no}장(${sheets[i].paper})`}에 ` : "";
 
-  for (let i = 0; i < sheets.length; i += 1) {
-    const where = multi ? `${isCardPaper(sheets[i].paper) ? getSheetLabel(i) : `${getSheetOrder(i).no}장(${sheets[i].paper})`}에 ` : "";
-
-    if (!sheetHasStickers(sheets[i])) {
-      if (showMessage) {
-        if (multi) switchSheet(i);
-        showToast(`${where}스티커를 1개 이상 배치해주세요.`, "warn");
-      }
-      return false;
+  if (!sheetHasStickers(sheets[i])) {
+    if (showMessage) {
+      if (multi) switchSheet(i);
+      showToast(`${where}스티커를 1개 이상 배치해주세요.`, "warn");
     }
+    return false;
+  }
 
-    const outCount = withSheet(sheets[i], () => getOutOfSafeObjects().length);
-    if (outCount) {
-      if (showMessage) {
-        if (multi) switchSheet(i);
-        showToast(
-          isCardPaper(sheets[i].paper)
-            ? `${where}화면 밖으로 완전히 나가서 인쇄되지 않는 그림이 ${outCount}개 있어요. 뒤로가기로 되돌리거나 다시 넣어주세요.`
-            : `${where}인쇄 안전선 밖으로 나간 스티커가 ${outCount}개 있어요. 빨간 테두리 스티커를 안쪽으로 옮겨주세요.`,
-          "warn",
-          3200,
-        );
-      }
-      return false;
+  const outCount = withSheet(sheets[i], () => getOutOfSafeObjects().length);
+  if (outCount) {
+    if (showMessage) {
+      if (multi) switchSheet(i);
+      showToast(
+        isCardPaper(sheets[i].paper)
+          ? `${where}화면 밖으로 완전히 나가서 인쇄되지 않는 그림이 ${outCount}개 있어요. 뒤로가기로 되돌리거나 다시 넣어주세요.`
+          : `${where}인쇄 안전선 밖으로 나간 스티커가 ${outCount}개 있어요. 빨간 테두리 스티커를 안쪽으로 옮겨주세요.`,
+        "warn",
+        3200,
+      );
     }
+    return false;
+  }
 
-    // 스티커끼리 최소 간격(1cm) - 제작상 반드시 필요
-    const closeCount = withSheet(sheets[i], () => getGapViolations().length);
-    if (closeCount) {
-      if (showMessage) {
-        if (multi) switchSheet(i);
-        showToast(
-          `${where}스티커 사이 간격이 ${mmToCmText(STICKER_MIN_GAP_MM)}cm보다 가까운 곳이 ${closeCount}곳 있어요. 빨간 점선 스티커를 ${mmToCmText(STICKER_MIN_GAP_MM)}cm 이상 띄워주세요.`,
-          "warn",
-          3600,
-        );
-      }
-      return false;
+  // 스티커끼리 최소 간격(1cm) - 제작상 반드시 필요
+  const closeCount = withSheet(sheets[i], () => getGapViolations().length);
+  if (closeCount) {
+    if (showMessage) {
+      if (multi) switchSheet(i);
+      showToast(
+        `${where}스티커 사이 간격이 ${mmToCmText(STICKER_MIN_GAP_MM)}cm보다 가까운 곳이 ${closeCount}곳 있어요. 빨간 점선 스티커를 ${mmToCmText(STICKER_MIN_GAP_MM)}cm 이상 띄워주세요.`,
+        "warn",
+        3600,
+      );
     }
+    return false;
   }
 
   return true;
+}
+
+/* =========================================================
+ * 시안이 여러 개일 때 '다음' - 지금 시안을 검사하고 아직 안 만든 시안으로 넘어감
+ * - 지금 시안 뒤쪽부터 찾고, 없으면 앞쪽에서 찾음 / 모두 만들었으면 시안 확인 단계로
+========================================================= */
+function getNextEmptySheet() {
+  const sheets = getAllSheets();
+  const cur = stickerState.sheetIndex;
+  for (let n = 1; n < sheets.length; n += 1) {
+    const i = (cur + n) % sheets.length;
+    if (!sheetHasStickers(sheets[i])) return i;
+  }
+  return -1;
+}
+
+function goNextSheetOrConfirm() {
+  if (stickerState.locked) return;
+  const next = getNextEmptySheet();
+  if (next < 0) {
+    goToStep("confirm");
+    return;
+  }
+
+  const done = stickerState.sheetIndex;
+  if (!validateSheet(done, true)) return;
+
+  switchSheet(next);
+  // 새 시안은 이미지 업로드부터 시작
+  setToolPanelCollapsed(false);
+  setActiveToolTab("toolUpload");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  showToast(`${getSheetLabel(done)} 완료! 다음은 ${getSheetLabel(next)}이에요.`, "ok", 2000);
 }
 
 /* =========================================================
@@ -560,7 +597,7 @@ function bindStepEvents() {
   btnGoEditorEl?.addEventListener("click", () => goToStep("editor"));
   btnGoEditorBottomEl?.addEventListener("click", () => goToStep("editor"));
   btnBackInfoEl?.addEventListener("click", () => goToStep("info"));
-  btnGoConfirmEl?.addEventListener("click", () => goToStep("confirm"));
+  btnGoConfirmEl?.addEventListener("click", goNextSheetOrConfirm);
   btnBackEditorEl?.addEventListener("click", () => goToStep("editor"));
 
   stepChipEls.forEach((chip) => {

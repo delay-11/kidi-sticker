@@ -388,6 +388,7 @@ function updateStepButtons() {
     btnGoConfirmEl.disabled = stickerState.locked || !hasAnySticker();
     btnGoConfirmEl.textContent = getNextEmptySheet() >= 0 ? "다음 시안" : "다음";
   }
+  if (btnBackInfoEl) btnBackInfoEl.textContent = stickerState.sheetIndex > 0 ? "이전 시안" : "이전";
   if (btnConfirmEl) btnConfirmEl.disabled = stickerState.locked || !hasAnySticker() || !infoOk;
 }
 
@@ -478,6 +479,17 @@ function goNextSheetOrConfirm() {
   setActiveToolTab("toolUpload");
   window.scrollTo({ top: 0, behavior: "smooth" });
   showToast(`${getSheetLabel(done)} 완료! 다음은 ${getSheetLabel(next)}이에요.`, "ok", 2000);
+}
+
+// '이전' - 바로 앞 시안으로 (첫 번째 시안이면 주문정보 단계로)
+function goPrevSheetOrInfo() {
+  const prev = stickerState.sheetIndex - 1;
+  if (prev < 0) {
+    goToStep("info");
+    return;
+  }
+  switchSheet(prev);
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 /* =========================================================
@@ -596,7 +608,7 @@ function bindStepEvents() {
   window.addEventListener("popstate", onStepPopState);
   btnGoEditorEl?.addEventListener("click", () => goToStep("editor"));
   btnGoEditorBottomEl?.addEventListener("click", () => goToStep("editor"));
-  btnBackInfoEl?.addEventListener("click", () => goToStep("info"));
+  btnBackInfoEl?.addEventListener("click", goPrevSheetOrInfo);
   btnGoConfirmEl?.addEventListener("click", goNextSheetOrConfirm);
   btnBackEditorEl?.addEventListener("click", () => goToStep("editor"));
 

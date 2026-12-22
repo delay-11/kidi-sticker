@@ -418,9 +418,9 @@ function drawSheetGuides(targetCtx, pxPerMm, opts = {}) {
   }
 
   targetCtx.save();
-  // 상품보다 인쇄영역이 작으면 인쇄영역을 분홍 선으로 강조
+  // 상품보다 인쇄영역이 작으면 인쇄영역을 사이트 대표 초록색(css/base.css의 --acc)으로 강조
   const edge = paper.frame ? 2 * lw : 1 * lw;
-  targetCtx.strokeStyle = paper.frame ? "#ff2d8d" : "#c5cad6";
+  targetCtx.strokeStyle = paper.frame ? "#7bcb84" : "#c5cad6";
   targetCtx.lineWidth = edge;
   targetCtx.strokeRect(edge / 2, edge / 2, paper.w * pxPerMm - edge, paper.h * pxPerMm - edge);
 

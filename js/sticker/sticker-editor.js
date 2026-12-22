@@ -1674,7 +1674,7 @@ function syncCardTools() {
 
   byId("paperTag").textContent = card ? "상품" : "용지";
   byId("editorGuide").textContent = getPaper().frame
-    ? "분홍 선 안쪽만 인쇄돼요. 회색 부분은 인쇄되지 않아요."
+    ? "초록 선 안쪽만 인쇄돼요. 회색 부분은 인쇄되지 않아요."
     : card
     ? "이미지를 가장자리까지 꽉 채우고, 글자나 스티커로 꾸며 주세요."
     : "스티커를 cm 단위로 크기를 정해 용지 안전선 안에 배치해 주세요.";

@@ -126,8 +126,23 @@
                             <!-- sticker-order.js에서 STICKER_PAPERS 기준으로 생성 -->
                         </div>
                         <div class="fieldErr" data-err="paper" id="paperErr"></div>
-                        <!-- 2장 이상일 때: 상품별 시안 방식 (sticker-order.js에서 생성) -->
-                        <div id="designModeBox"></div>
+                        <!-- 2장 이상일 때: 시안 방식 (문구는 sticker-order.js에서 상품에 맞게 바꿈) -->
+                        <div class="stkDesignMode" hidden id="designModeBox">
+                            <div class="form-label">시안 방식 *</div>
+                            <div aria-label="시안 방식" class="stkModeOptions" role="radiogroup">
+                                <label class="stkModeOption">
+                                    <input name="designMode" type="radio" value="same" />
+                                    <span class="stkRadioDot" aria-hidden="true"></span>
+                                    <span class="stkModeText"><b>전체 같은 시안</b><small>시안 1개를 만들어 모든 장에 똑같이 인쇄해요.</small></span>
+                                </label>
+                                <label class="stkModeOption">
+                                    <input name="designMode" type="radio" value="each" />
+                                    <span class="stkRadioDot" aria-hidden="true"></span>
+                                    <span class="stkModeText"><b>전체 다른 시안</b><small>장마다 따로 만들어요. 위쪽 탭으로 장을 바꿔가며 편집해요.</small></span>
+                                </label>
+                            </div>
+                            <p class="stkMuted" hidden id="designModeNote"></p>
+                        </div>
                     </div>
                     <div class="stepInfoActions">
                         <button class="confirmBtn btn btn-warning fw-bold" disabled id="btnGoEditorBottom" type="button">다음</button>
@@ -163,7 +178,7 @@
                     <div class="stkEditorWrap">
                         <div class="stkCanvasCol">
                             <div class="stkPill" id="canvasPill">
-                                <!-- 장마다 다른 시안일 때: 장 전환 탭 -->
+                                <!-- 전체 다른 시안일 때: 장 전환 탭 -->
                                 <div class="stkSheetBar" hidden id="sheetBar">
                                     <div aria-label="편집할 장" class="stkSheetTabs" id="sheetTabs" role="tablist"></div>
                                     <button class="stkPillBtn" disabled id="sheetCopyBtn" title="지금 시안을 같은 상품의 다른 시안에 똑같이 복사" type="button"><span class="stkSheetCopyLong">다른 장에 </span>복사</button>

@@ -1,5 +1,5 @@
 /* =========================================================
- * UV DTF 스티커 시안 - 여러 장 주문 (용지별 수량 / 같은 시안 · 장마다 다른 시안)
+ * UV DTF 스티커 시안 - 여러 장 주문 (용지별 수량 / 같은 시안 · 전체 다른 시안)
  * - stickerState.order: 용지별 수량 + 시안 방식
  * - stickerState.sheets: 실제로 편집하는 시안 목록 (같은 시안이면 1개, 다른 시안이면 장 수만큼)
  * - 지금 편집 중인 시안은 stickerState.paper / objects / fill 에 펼쳐두고,
@@ -7,8 +7,8 @@
 ========================================================= */
 stickerState.order = {
   qty: Object.fromEntries(Object.keys(STICKER_PAPERS).map((k) => [k, 0])),
-  // 시안 방식은 상품 묶음(스티커 / 마그넷 / 포토카드)마다 따로 고름
-  modes: Object.fromEntries(STICKER_GROUPS.map((g) => [g, "same"])),
+  // 시안 방식은 하나만 고르고, 주문한 모든 상품에 똑같이 적용
+  mode: "same",
 };
 stickerState.sheets = [];
 stickerState.sheetIndex = 0;
@@ -48,8 +48,8 @@ function canUseSameDesign(group, qty = stickerState.order.qty) {
 }
 
 // 실제 시안 방식 - 1장이거나 용지가 섞여 있으면 장마다 따로
-function isSameDesign(group, qty = stickerState.order.qty, modes = stickerState.order.modes) {
-  return canUseSameDesign(group, qty) && modes[group] === "same";
+function isSameDesign(group, qty = stickerState.order.qty, mode = stickerState.order.mode) {
+  return canUseSameDesign(group, qty) && mode === "same";
 }
 
 // 편집할 시안 목록 - 각 시안의 상품과 인쇄 개수 [{ paper, copies }]
@@ -68,12 +68,12 @@ function getSheetCopies(index = stickerState.sheetIndex) {
 
 // 이 수량 / 시안 방식으로 주문할 수 있는지
 // - 같은 시안: 수량 제한 없음
-// - 스티커 장마다 다른 시안(용지 섞임 포함): 최대 STICKER_MAX_SHEETS장
-// - 마그넷 / 포토카드 각각 다른 시안: 합쳐서 최대 STICKER_MAX_CARD_DESIGNS개
-function isOrderQtyAllowed(qty, modes) {
+// - 스티커 전체 다른 시안(용지 섞임 포함): 최대 STICKER_MAX_SHEETS장
+// - 마그넷 / 포토카드 전체 다른 시안: 합쳐서 최대 STICKER_MAX_CARD_DESIGNS개
+function isOrderQtyAllowed(qty, mode) {
   let cards = 0;
   for (const group of STICKER_GROUPS) {
-    if (isSameDesign(group, qty, modes)) continue;
+    if (isSameDesign(group, qty, mode)) continue;
     const pieces = getGroupPieces(group, qty);
     if (group === "sticker") {
       if (pieces > STICKER_MAX_SHEETS) return false;
@@ -138,7 +138,7 @@ function moveSheetToPaper(sheet, key) {
 /* =========================================================
  * 수량 / 시안 방식이 바뀌면 시안 목록을 다시 맞춤 (planSheets)
  * - 기존 시안은 최대한 이어받고, 늘어난 장은 빈 용지
- * - 같은 시안 → 장마다 다른 시안: 지금 시안을 모든 장에 복사해서 시작
+ * - 같은 시안 → 전체 다른 시안: 지금 시안을 모든 장에 복사해서 시작
 ========================================================= */
 function cloneSheet(sheet, paper = sheet.paper) {
   const copy = { paper: sheet.paper, objects: sheet.objects.map((o) => ({ ...o })), fill: sheet.fill ? { ...sheet.fill } : null };
@@ -149,7 +149,7 @@ function cloneSheet(sheet, paper = sheet.paper) {
 // 새 시안 목록에 기존 시안을 맞춰 넣음 (상품 묶음끼리만 - 스티커 시안이 마그넷으로 넘어가지 않게)
 // - 같은 용지끼리 순서대로 이어받음 (A4를 한 장 줄여도 A5 시안은 그대로)
 // - 같은 시안 하나만 있던 경우는 용지가 바뀌어도 이어받음
-// - 같은 시안 → 장마다 다른 시안: 그 시안을 모든 장에 복사해서 시작
+// - 같은 시안 → 전체 다른 시안: 그 시안을 모든 장에 복사해서 시작
 // - wasSame: 바꾸기 전에 같은 시안이던 묶음 목록
 function planSheets(wasSame) {
   const old = getAllSheets();
@@ -265,11 +265,14 @@ function getTotalQtyText() {
   return `${getTotalQty()}${hasCardOrder() ? "개" : "장"}`;
 }
 
-// 시안이 여러 개로 나뉘는 방식 (예: "장마다 다른 시안", "마그넷 모두 같은 시안, 포토카드 각각 다른 시안")
+// 시안이 여러 개로 나뉘는 방식 (예: "전체 다른 시안", "전체 같은 시안")
 function getDesignModeText() {
-  if (!hasCardOrder()) return isSameDesign("sticker") ? "모든 장 같은 시안" : "장마다 다른 시안";
-  return STICKER_GROUPS.filter((g) => getGroupPieces(g) > 1)
-    .map((g) => `${STICKER_GROUP_NAMES[g]} ${isSameDesign(g) ? "모두 같은 시안" : "각각 다른 시안"}`)
+  const groups = STICKER_GROUPS.filter((g) => getGroupPieces(g) > 1);
+  if (groups.every((g) => isSameDesign(g))) return "전체 같은 시안";
+  if (groups.every((g) => !isSameDesign(g))) return "전체 다른 시안";
+  // 스티커 용지만 섞여서 장마다 따로 만드는 경우
+  return groups
+    .map((g) => `${STICKER_GROUP_NAMES[g]} ${isSameDesign(g) ? "전체 같은 시안" : "전체 다른 시안"}`)
     .join(", ");
 }
 

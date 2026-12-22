@@ -170,7 +170,7 @@ async function renderSheetPreviewDataUrl(target) {
 /* =========================================================
  * 장 1개의 첨부 파일 + 미리보기 만들기
 ========================================================= */
-// index: 몇 번째 시안인지 / total: 시안 수 (장마다 다른 시안일 때)
+// index: 몇 번째 시안인지 / total: 시안 수 (전체 다른 시안일 때)
 async function buildStickerMailData(target, index = 0, total = 1) {
   const orderNo = getOrderNo() || "order";
   const paper = getPaper(target.paper);
@@ -202,20 +202,20 @@ async function buildStickerMailData(target, index = 0, total = 1) {
   };
 }
 
-// 장 표시 (예: "2/3장 · A4", "A4 × 3장 (모두 같은 시안)", 카드 상품이 있으면 "2/5 · 마그넷 × 4개 (모두 같은 시안)")
+// 장 표시 (예: "2/3장 · A4", "A4 × 3장 (전체 같은 시안)", 카드 상품이 있으면 "2/5 · 마그넷 × 4개 (전체 같은 시안)")
 function getMailSheetLabel(data) {
   const { name, key } = data.paper;
-  const item = data.copies > 1 ? `${name} × ${data.copies}${getPieceUnit(key)} (모두 같은 시안)` : name;
+  const item = data.copies > 1 ? `${name} × ${data.copies}${getPieceUnit(key)} (전체 같은 시안)` : name;
   if (data.total > 1) return `${data.index + 1}/${data.total}${hasCardOrder() ? "" : "장"} · ${item}`;
   return item;
 }
 
-// 메일의 용지 칸 (예: "A4 (21.0 × 29.7cm)", "A4 × 2장, A5 × 1장 (장마다 다른 시안)")
+// 메일의 용지 칸 (예: "A4 (21.0 × 29.7cm)", "A4 × 2장, A5 × 1장 (전체 다른 시안)")
 function getMailPaperText(sheetData) {
   const first = sheetData[0];
   if (hasCardOrder()) return `${getQtySummary()} - ${getDesignModeText()}`;
-  if (first.total > 1) return `${getQtySummary()} (장마다 다른 시안)`;
-  if (first.copies > 1) return `${getPaperLabel(first.paper.key)} × ${first.copies}장 (모두 같은 시안)`;
+  if (first.total > 1) return `${getQtySummary()} (전체 다른 시안)`;
+  if (first.copies > 1) return `${getPaperLabel(first.paper.key)} × ${first.copies}장 (전체 같은 시안)`;
   return getPaperLabel(first.paper.key);
 }
 

@@ -340,7 +340,6 @@ function initStickerPage() {
   }
 
   renderPaperOptions(paperOptionsEl);
-  renderDesignModes();
 
   bindOrderEvents();
   bindStepEvents();

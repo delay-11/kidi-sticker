@@ -392,6 +392,7 @@ body.stickerPage[data-step="editor"] .stkEditorCard {
 
 .stkCanvasCol {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     min-width: 0;
 }
@@ -512,6 +513,7 @@ body.stickerPage[data-step="editor"] .stkEditorCard {
 
 .stkToolDock {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     min-width: 0;
 }
@@ -1723,4 +1725,12 @@ body.kidikidiBootstrap[data-step="info"] .stepIntroCard {
 .stkCanvasWrap canvas.is-framed,
 .stkConfirmSheet canvas.is-framed {
     border-radius: 6.94% / 4.55%;
+}
+
+/* PC: 시안이 많으면 탭을 여러 줄로 (모바일은 옆으로 넘기기 그대로) */
+@media (min-width: 769px) {
+    .stkSheetTabs {
+        flex-wrap: wrap;
+        overflow-x: visible;
+    }
 }

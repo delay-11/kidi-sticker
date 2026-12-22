@@ -31,7 +31,6 @@ const selDpiWarnEl = byId("selDpiWarn");
 const selDupBtn = byId("selDupBtn");
 const selDelBtn = byId("selDelBtn");
 const selAlignRowEl = byId("selAlignRow");
-const selFitRowEl = byId("selFitRow");
 const alignBtnEls = Array.from(document.querySelectorAll("[data-align]"));
 
 const toolTabEls = Array.from(document.querySelectorAll("[data-tool-target]"));
@@ -293,35 +292,6 @@ function getAddWidthMm() {
   return isCardPaper() ? STICKER_CARD_ITEM_MM : STICKER_DEFAULT_SIZE_MM;
 }
 
-/* =========================================================
- * 마그넷 / 포토카드 - 그림을 카드에 맞추기
- * - cover: 빈틈없이 꽉 채움 (비율이 다르면 넘치는 부분은 잘림)
- * - contain: 그림 전체가 보이게
-========================================================= */
-function fitObjectToCard(obj, mode) {
-  const paper = getPaper();
-  const quarter = Math.PI / 2;
-  // 90도 단위로 돌린 그림은 방향 유지, 비스듬한 그림은 가장 가까운 90도로
-  const turns = Math.round((obj.rot || 0) / quarter);
-  obj.rot = turns * quarter;
-  const sideways = Math.abs(turns) % 2 === 1;
-  const w = sideways ? obj.h : obj.w;
-  const h = sideways ? obj.w : obj.h;
-  const scale = (mode === "cover" ? Math.max : Math.min)(paper.w / w, paper.h / h);
-  obj.w *= scale;
-  obj.h *= scale;
-  obj.cx = paper.w / 2;
-  obj.cy = paper.h / 2;
-}
-
-function fitSelectedToCard(mode) {
-  const obj = getSelectedObject();
-  if (!obj || stickerState.locked || !isCardPaper()) return;
-  pushHistory();
-  fitObjectToCard(obj, mode);
-  refreshEditor();
-}
-
 // 안전선 안에서 기존 스티커와 겹치지 않는 첫 위치 (위→아래, 왼→오른쪽)
 function findFreeSpot(w, h, gap = isCardPaper() ? 0 : STICKER_MIN_GAP_MM) {
   const safe = getSafeRect();
@@ -354,8 +324,18 @@ function addObjectFromSource(src, widthMm) {
   // 마그넷 / 포토카드에 처음 올린 이미지는 카드에 꽉 채움
   if (isCardPaper() && src.kind === "upload" && !stickerState.objects.length) {
     pushHistory();
-    const photo = { id: nextStickerId(), sourceId: src.id, cx: 0, cy: 0, w: src.pxW, h: src.pxH, rot: 0 };
-    fitObjectToCard(photo, "cover");
+    const paper = getPaper();
+    // 빈틈없이 채움 (비율이 다르면 넘치는 부분은 잘림)
+    const scale = Math.max(paper.w / src.pxW, paper.h / src.pxH);
+    const photo = {
+      id: nextStickerId(),
+      sourceId: src.id,
+      cx: paper.w / 2,
+      cy: paper.h / 2,
+      w: src.pxW * scale,
+      h: src.pxH * scale,
+      rot: 0,
+    };
     stickerState.objects.push(photo);
     selectObject(photo.id);
     showToast("이미지를 꽉 채웠어요. 끌어서 보이는 부분을 맞춰주세요.", "info", 2600);
@@ -1124,7 +1104,6 @@ function syncSelectionPanel() {
   // 크기 칸은 스티커 용지에서 1개만 선택했을 때 표시 (포토마그넷 / 포토카드는 크기 숫자가 필요 없음)
   if (selSizeAreaEl) selSizeAreaEl.hidden = objs.length > 1 || isCardPaper();
   if (selAlignRowEl) selAlignRowEl.hidden = objs.length < 2;
-  if (selFitRowEl) selFitRowEl.hidden = !single || !isCardPaper();
   alignBtnEls.forEach((btn) => {
     btn.disabled = stickerState.locked || (btn.dataset.align.startsWith("dist") && objs.length < 3);
   });
@@ -1482,7 +1461,8 @@ function onCanvasPointerMove(e) {
     enforceMoveGap([obj], prev);
   } else if (dragState.mode === "resize") {
     const local = toObjectLocal(obj, p.x, p.y);
-    if (selLockRatioEl?.checked) {
+    // 포토마그넷 / 포토카드는 비율 고정 칸이 없으므로 항상 비율 유지
+    if (selLockRatioEl?.checked || isCardPaper()) {
       resizeAroundCenter(obj, Math.hypot(local.x, local.y) / dragState.startDist, dragState.startW, dragState.startH);
     } else {
       // 비율 고정을 풀면 모서리를 끄는 방향대로 가로 / 세로를 따로 조절
@@ -1907,8 +1887,6 @@ function bindEditorEvents() {
     });
   });
 
-  byId("selCoverBtn")?.addEventListener("click", () => fitSelectedToCard("cover"));
-  byId("selContainBtn")?.addEventListener("click", () => fitSelectedToCard("contain"));
   selDupBtn?.addEventListener("click", duplicateSelected);
   selDelBtn?.addEventListener("click", deleteSelected);
   alignBtnEls.forEach((btn) => btn.addEventListener("click", () => alignSelected(btn.dataset.align)));

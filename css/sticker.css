@@ -1652,8 +1652,7 @@ body.kidikidiBootstrap[data-step="info"] .stepIntroCard {
 .kidikidiBootstrap .stkPaperOption.is-card .stkPaperShape { width: 22px; border-radius: 4px; }
 
 .stkTab[hidden],
-.stkPillBtn[hidden],
-#selFitRow[hidden] {
+.stkPillBtn[hidden] {
     display: none !important;
 }
 
@@ -1752,9 +1751,9 @@ body.kidikidiBootstrap[data-step="info"] .stepIntroCard {
         padding: 0;
     }
 
-    /* 포토마그넷 / 포토카드: 아이콘 4개를 한 줄에 고르게 */
-    .stkToolDock .stkSelBody:has(#selFitRow:not([hidden])) .stkBtnRow,
-    .stkToolDock .stkSelBody:has(#selFitRow:not([hidden])) .btn {
+    /* 크기 칸이 없을 때(포토마그넷 / 포토카드): 아이콘 2개를 한 줄에 고르게 */
+    .stkToolDock .stkSelBody:has(#selSizeArea[hidden]) .stkBtnRow,
+    .stkToolDock .stkSelBody:has(#selSizeArea[hidden]) .btn {
         flex: 1 1 0;
     }
 }

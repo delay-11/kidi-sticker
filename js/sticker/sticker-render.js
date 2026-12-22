@@ -557,7 +557,7 @@ function getHandleLocalPositions(obj, pxPerMm) {
   const rotOffset = SELECTION_ROTATE_OFFSET_PX / pxPerMm;
   const delOffset = (SELECTION_DELETE_PX * 0.9) / pxPerMm;
 
-  return {
+  const handles = {
     nw: { x: -hw, y: -hh },
     ne: { x: hw, y: -hh },
     se: { x: hw, y: hh },
@@ -565,6 +565,23 @@ function getHandleLocalPositions(obj, pxPerMm) {
     rot: { x: 0, y: -hh - rotOffset },
     del: { x: hw + delOffset, y: -hh - delOffset },
   };
+
+  // 포토마그넷 / 포토카드는 꽉 채운 사진의 모서리가 화면 밖에 있으므로, 핸들을 화면 안쪽 가장자리에 표시
+  if (getPaper().card) {
+    ["nw", "ne", "se", "sw", "rot"].forEach((key) => {
+      handles[key] = clampHandleToView(obj, handles[key], 10 / pxPerMm);
+    });
+  }
+  return handles;
+}
+
+function clampHandleToView(obj, local, inset) {
+  const view = getViewRect();
+  const cos = Math.cos(obj.rot || 0);
+  const sin = Math.sin(obj.rot || 0);
+  const x = obj.cx + local.x * cos - local.y * sin;
+  const y = obj.cy + local.x * sin + local.y * cos;
+  return toObjectLocal(obj, clamp(x, view.x + inset, view.x + view.w - inset), clamp(y, view.y + inset, view.y + view.h - inset));
 }
 
 function drawMultiSelection(targetCtx, pxPerMm, lw = 1) {
